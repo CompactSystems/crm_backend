@@ -76,7 +76,7 @@ class StageRetirementPostgresTest {
     void everyOpportunityEndsInAMainStage_withProvenanceAndHistory_andNothingElseChanges() {
 
         // The app has started: Flyway ran and the seeder created the five main stages.
-        assertThat(one("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1")).isEqualTo("20");
+        assertThat(one("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1")).isEqualTo("22");
 
         jdbc.execute("INSERT INTO employees (id, name, email, phone, password, role_id) "
                 + "SELECT 9900, 'Ret', 'ret@pg.test', '9123400099', 'x', id FROM roles WHERE name = 'EMPLOYEE'");

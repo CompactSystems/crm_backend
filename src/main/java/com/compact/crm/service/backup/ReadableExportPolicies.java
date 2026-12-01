@@ -253,6 +253,45 @@ public final class ReadableExportPolicies {
                         "session_name", "applied", "received_at")
                 .done();
 
+        // ---- prospects (V22) -------------------------------------------------
+
+        b.table("prospects", "Prospects (enriched contacts, not yet leads): contact and company details, outreach, conversion.")
+                .label("full_name")
+                .include("id", "version", "first_name", "last_name", "full_name", "job_title", "seniority", "department",
+                        "email", "secondary_email", "email_status", "work_phone", "mobile_phone", "linkedin_url", "city",
+                        "state", "country", "postal_code", "company_name", "company_website", "company_linkedin_url",
+                        "company_phone", "company_address", "company_city", "company_state", "company_country",
+                        "industry", "company_description", "fit_notes", "target_titles", "email_key",
+                        "secondary_email_key", "linkedin_key", "work_phone_key", "mobile_phone_key", "name_key",
+                        "company_key", "outreach_status", "next_action", "last_contacted_at", "assigned_employee_id",
+                        "provider", "source_owner", "source_data", "import_batch_id", "converted_at",
+                        "converted_lead_id", "converted_by_employee_id", "created_at", "updated_at")
+                .refersTo("assigned_employee_id", "employees")
+                .refersTo("import_batch_id", "prospect_import_batches")
+                .refersTo("converted_lead_id", "leads")
+                .refersTo("converted_by_employee_id", "employees")
+                .done();
+
+        b.table("prospect_activities", "Prospect history: notes, outreach, changes and conversion.")
+                .include("id", "prospect_id", "activity_type", "channel", "details", "occurred_at", "employee_id",
+                        "employee_name", "created_at")
+                .refersTo("prospect_id", "prospects")
+                .refersTo("employee_id", "employees")
+                .done();
+
+        b.table("prospect_import_batches", "Prospect imports: file name, provider, who imported, counts and row report.")
+                .label("file_name")
+                .include("id", "file_name", "file_sha256", "submission_id", "provider", "sheet_name", "status",
+                        "imported_by_employee_id", "imported_by_name", "rows_read", "created_count", "duplicate_count",
+                        "review_skipped_count", "invalid_count", "failed_count", "row_report", "created_at",
+                        "completed_at")
+                .refersTo("imported_by_employee_id", "employees")
+                .done();
+
+        b.table("prospect_identity_locks", "Internal lock rows used by the prospect import (row numbers only).")
+                .include("id")
+                .done();
+
         // ---- bookkeeping -----------------------------------------------------
 
         b.exclude("flyway_schema_history",

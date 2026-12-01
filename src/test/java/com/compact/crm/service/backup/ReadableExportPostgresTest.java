@@ -190,7 +190,7 @@ class ReadableExportPostgresTest {
     void theReadableExport_ofTheProductionShapedSchema_isCompleteConsistentAndSafe() throws Exception {
 
         assertThat(jdbc.queryForObject("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1",
-                String.class)).isEqualTo("20");
+                String.class)).isEqualTo("22");
         seed();
 
         // ---- the exporter on its own ----------------------------------------
@@ -199,7 +199,7 @@ class ReadableExportPostgresTest {
         Files.deleteIfExists(zip);
         ReadableExporter.Result result = exporter.export(zip, "crm-readable-export-pg-1", 1);
         verifier.verify(zip, result);
-        assertThat(result.crmSchemaVersion()).isEqualTo("20");
+        assertThat(result.crmSchemaVersion()).isEqualTo("22");
         assertThat(result.databaseVersion()).startsWith("PostgreSQL");
 
         Map<String, String> files = unzip(Files.readAllBytes(zip));

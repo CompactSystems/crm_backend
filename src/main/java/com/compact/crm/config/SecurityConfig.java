@@ -107,6 +107,12 @@ public class SecurityConfig {
                                 HttpMethod.GET, "/api/email-accounts/oauth/*/callback"
                         ).permitAll()
 
+                        // Prospects / Enrichment is ADMIN only. Enforced here as
+                        // well as on controller.ProspectController, so any other
+                        // role is refused before a request body (e.g. an import
+                        // file) is read or validated.
+                        .requestMatchers("/api/prospects", "/api/prospects/**").hasRole("ADMIN")
+
                         // Employee-management endpoints previously allowed
                         // unauthenticated access here; they now require a
                         // valid token like every other resource. Fine-grained
@@ -128,6 +134,17 @@ public class SecurityConfig {
                         .authenticationEntryPoint(
                                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)
                         )
+                        // A signed-in caller refused by a URL rule above (the
+                        // Prospects admin rule). The 403 is written directly:
+                        // Spring's default uses sendError, whose /error
+                        // dispatch is unauthenticated and so came back as 401 -
+                        // which the frontend reads as an expired session.
+                        .accessDeniedHandler((request, response, denied) -> {
+                            response.setStatus(HttpStatus.FORBIDDEN.value());
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"status\":403,\"error\":\"Forbidden\","
+                                    + "\"message\":\"You do not have permission to perform this action.\"}");
+                        })
                 )
 
                 .sessionManagement(session -> session
