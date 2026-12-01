@@ -40,6 +40,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return "/api/auth/login".equals(request.getServletPath());
     }
 
+    // Only an explicit "inactive" counts; a row with no value is active, as
+    // elsewhere. (UserPrincipal.isEnabled() would fail on a missing value.)
+    private static boolean isDeactivated(UserDetails user) {
+        return user instanceof UserPrincipal principal
+                && Boolean.FALSE.equals(principal.getEmployee().getIsActive());
+    }
+
     @Override
     protected void doFilterInternal(
             @NonNull HttpServletRequest request,
@@ -77,7 +84,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         userDetailsService.loadUserByUsername(email);
 
                 // Step 6
-                if (jwtService.isTokenValid(jwt, user)) {
+                // A token issued before the account was deactivated stops
+                // working now, not when it expires (the account is loaded
+                // fresh on every request).
+                if (jwtService.isTokenValid(jwt, user) && !isDeactivated(user)) {
 
                     UsernamePasswordAuthenticationToken authToken =
                             new UsernamePasswordAuthenticationToken(
