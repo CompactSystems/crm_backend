@@ -41,7 +41,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
-// The prospect import: analyze -> preview -> confirm. ADMIN only (enforced on
+// The prospect import: analyze -> preview -> confirm. ADMIN and EMPLOYEE only (enforced on
 // the controller and in SecurityConfig). Analyze and preview write nothing.
 //
 // Confirm is deliberately NOT one transaction: each row is saved in its own, so

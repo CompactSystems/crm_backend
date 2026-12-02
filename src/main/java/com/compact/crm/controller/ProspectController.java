@@ -29,13 +29,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 
-// Prospects / Enrichment. ADMIN ONLY - every endpoint. The same rule is also
+// Prospects / Enrichment. ADMIN and EMPLOYEE only - every endpoint. The same rule is also
 // applied to /api/prospects/** in config.SecurityConfig, which refuses other
 // roles before a request body is even read.
 @RestController
 @RequestMapping("/api/prospects")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
 public class ProspectController {
 
     private final ProspectService prospectService;

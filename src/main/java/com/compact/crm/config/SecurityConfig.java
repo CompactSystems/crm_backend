@@ -107,11 +107,11 @@ public class SecurityConfig {
                                 HttpMethod.GET, "/api/email-accounts/oauth/*/callback"
                         ).permitAll()
 
-                        // Prospects / Enrichment is ADMIN only. Enforced here as
+                        // Prospects / Enrichment is ADMIN and EMPLOYEE only. Enforced here as
                         // well as on controller.ProspectController, so any other
                         // role is refused before a request body (e.g. an import
                         // file) is read or validated.
-                        .requestMatchers("/api/prospects", "/api/prospects/**").hasRole("ADMIN")
+                        .requestMatchers("/api/prospects", "/api/prospects/**").hasAnyRole("ADMIN", "EMPLOYEE")
 
                         // Employee-management endpoints previously allowed
                         // unauthenticated access here; they now require a

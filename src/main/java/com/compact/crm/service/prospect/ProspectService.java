@@ -49,7 +49,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 // Prospect listing, details, edits, history, assignment, export and summary.
-// ADMIN only (SecurityConfig and controller.ProspectController); there is no
+// ADMIN and EMPLOYEE only (SecurityConfig and controller.ProspectController); there is no
 // per-record scope. Nothing here touches follow-ups.
 @Service
 @RequiredArgsConstructor

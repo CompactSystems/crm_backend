@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
-// Admin-only access, import, listing, editing, history, assignment and export.
+// Admin/Employee access, import, listing, editing, history, assignment and export.
 // All data is made up.
 class ProspectApiTest extends ProspectTestSupport {
 
@@ -36,7 +36,7 @@ class ProspectApiTest extends ProspectTestSupport {
     // ---------- access ----------
 
     @Test
-    void everyEndpoint_isRefusedToOtherRoles_andToAnonymousCallers() {
+    void everyEndpoint_isRefusedToManagers_andToAnonymousCallers() {
 
         importCsv(THREE);
         Long id = prospectNamed("Asha Rao").getId();
@@ -67,7 +67,7 @@ class ProspectApiTest extends ProspectTestSupport {
         long before = prospectRepository.count();
 
         for (Call c : calls) {
-            for (Employee other : List.of(manager, staff)) {
+            for (Employee other : List.of(manager)) {
                 Reply reply = call(request(c.method(), c.url()), other, c.body());
                 assertThat(reply.status()).as("%s %s as %s", c.method(), c.url(), other.getEmail()).isEqualTo(403);
                 assertThat(String.valueOf(reply.body())).doesNotContain("Asha").doesNotContain("acme.test");

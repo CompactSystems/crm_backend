@@ -44,7 +44,7 @@ class ProspectAccessOverHttpTest extends ProspectTestSupport {
                 new String[]{"POST", "/api/prospects/import/analyze"},
                 new String[]{"POST", "/api/prospects/1/convert"})) {
 
-            for (var other : List.of(staff, manager)) {
+            for (var other : List.of(manager)) {
                 HttpResponse<String> response = send(call[0], call[1], bearer(other));
                 assertThat(response.statusCode()).as("%s %s", call[0], call[1]).isEqualTo(403);
                 assertThat(response.body()).contains("You do not have permission");
@@ -54,5 +54,6 @@ class ProspectAccessOverHttpTest extends ProspectTestSupport {
         }
 
         assertThat(send("GET", "/api/prospects/summary", bearer(admin)).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/prospects/summary", bearer(staff)).statusCode()).isEqualTo(200);
     }
 }
