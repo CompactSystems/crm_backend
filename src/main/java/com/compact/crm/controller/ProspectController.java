@@ -26,7 +26,11 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 // Prospects / Enrichment. ADMIN and EMPLOYEE only - every endpoint. The same rule is also
@@ -139,6 +143,13 @@ public class ProspectController {
 
     // The same filtered, sorted set as the list; XLSX unless format=csv. GET,
     // or POST with ids / excludeIds as a form body for a large selection.
+    //
+    // `columns`: comma-separated keys from the allowlist below, in the order
+    // wanted. The Prospects page sends its visible column keys (the same keys
+    // as ALL_COLUMNS in pages/Prospects.jsx), so the file holds exactly those
+    // columns. Not sent (an older client) = the full default set. Sent but
+    // empty, or naming a key that is not on the allowlist = 400; nothing is
+    // ever read from the entity by a caller-supplied name.
     @RequestMapping(value = "/export", method = {RequestMethod.GET, RequestMethod.POST})
     public ResponseEntity<byte[]> export(
             @ModelAttribute ProspectSearchCriteria criteria,
@@ -146,52 +157,112 @@ public class ProspectController {
             @RequestParam(required = false) String sortDir,
             @RequestParam(required = false) String ids,
             @RequestParam(required = false) String excludeIds,
+            @RequestParam(required = false) String columns,
             @RequestParam(required = false) String format) {
+
+        // Checked first, so a bad request does no work.
+        boolean csv = TableExport.isCsv(format);
+        Map<String, TableExport.Column<Prospect>> catalog = exportCatalog(csv);
+        List<TableExport.Column<Prospect>> chosen = chooseColumns(catalog, columns);
 
         List<Prospect> rows = prospectService.findForExport(
                 criteria, parseIds(ids), parseIds(excludeIds), sortBy, sortDir);
 
         // Lazy associations (assignee, converted lead) are loaded by the export
         // query or read through ids, so no open transaction is needed here.
-        boolean csv = TableExport.isCsv(format);
+        return TableExport.response("prospects", format, "Prospects", chosen, rows);
+    }
 
-        List<TableExport.Column<Prospect>> columns = List.of(
-                text(csv, "Name", Prospect::getFullName),
-                text(csv, "Job Title", Prospect::getJobTitle),
-                text(csv, "Seniority", Prospect::getSeniority),
-                text(csv, "Department", Prospect::getDepartment),
-                text(csv, "Company", Prospect::getCompanyName),
-                text(csv, "Email", Prospect::getEmail),
-                text(csv, "Email Status", Prospect::getEmailStatus),
-                text(csv, "Secondary Email", Prospect::getSecondaryEmail),
-                text(csv, "Direct Phone", Prospect::getWorkPhone),
-                text(csv, "Mobile Phone", Prospect::getMobilePhone),
-                text(csv, "LinkedIn", Prospect::getLinkedinUrl),
-                text(csv, "City", Prospect::getCity),
-                text(csv, "State", Prospect::getState),
-                text(csv, "Country", Prospect::getCountry),
-                text(csv, "Company Website", Prospect::getCompanyWebsite),
-                text(csv, "Company LinkedIn", Prospect::getCompanyLinkedinUrl),
-                text(csv, "Company Phone", Prospect::getCompanyPhone),
-                text(csv, "Company Address", Prospect::getCompanyAddress),
-                text(csv, "Company City", Prospect::getCompanyCity),
-                text(csv, "Company State", Prospect::getCompanyState),
-                text(csv, "Company Country", Prospect::getCompanyCountry),
-                text(csv, "Industry", Prospect::getIndustry),
-                text(csv, "Company Description", Prospect::getCompanyDescription),
-                text(csv, "Enrichment Notes", Prospect::getFitNotes),
-                text(csv, "Target Titles", Prospect::getTargetTitles),
-                text(csv, "Outreach Status", p -> p.getOutreachStatus().name()),
-                text(csv, "Converted", p -> p.isConverted() ? "Yes" : "No"),
-                text(csv, "Assigned Employee",
-                        p -> p.getAssignedEmployee() == null ? null : p.getAssignedEmployee().getName()),
-                text(csv, "Next Action", Prospect::getNextAction),
-                TableExport.Column.dateTime("Last Contacted", Prospect::getLastContactedAt),
-                text(csv, "Source", Prospect::getProvider),
-                text(csv, "Source Owner", Prospect::getSourceOwner),
-                TableExport.Column.dateTime("Imported Date", Prospect::getCreatedAt));
+    // What the file holds when the request names no columns: the full set
+    // this export has always had.
+    static final List<String> DEFAULT_EXPORT_COLUMNS = List.of(
+            "name", "jobTitle", "seniority", "department", "company", "email", "emailStatus",
+            "secondaryEmail", "workPhone", "mobilePhone", "linkedin", "city", "state", "country",
+            "companyWebsite", "companyLinkedin", "companyPhone", "companyAddress", "companyCity",
+            "companyState", "companyCountry", "industry", "companyDescription", "fitNotes",
+            "targetTitles", "outreachStatus", "converted", "assignedEmployee", "nextAction",
+            "lastContacted", "provider", "sourceOwner", "createdAt");
 
-        return TableExport.response("prospects", format, "Prospects", columns, rows);
+    static List<TableExport.Column<Prospect>> chooseColumns(
+            Map<String, TableExport.Column<Prospect>> catalog, String requested) {
+
+        if (requested == null) {
+            return DEFAULT_EXPORT_COLUMNS.stream().map(catalog::get).toList();
+        }
+
+        Set<String> keys = new LinkedHashSet<>();
+
+        for (String key : requested.split(",")) {
+
+            String k = key.trim();
+
+            if (k.isEmpty()) {
+                continue;
+            }
+
+            if (!catalog.containsKey(k)) {
+                throw new IllegalArgumentException("Unknown export column: " + k);
+            }
+
+            keys.add(k);
+        }
+
+        if (keys.isEmpty()) {
+            throw new IllegalArgumentException("Select at least one column to export.");
+        }
+
+        return keys.stream().map(catalog::get).toList();
+    }
+
+    // Every column a Prospect export can contain. The first group is keyed like
+    // the Prospects table's columns; the rest only exist in the default file.
+    static Map<String, TableExport.Column<Prospect>> exportCatalog(boolean csv) {
+
+        Map<String, TableExport.Column<Prospect>> c = new LinkedHashMap<>();
+
+        // ---- the Prospects table's columns ----
+        c.put("name", text(csv, "Name", Prospect::getFullName));
+        c.put("jobTitle", text(csv, "Job Title", Prospect::getJobTitle));
+        c.put("company", text(csv, "Company", Prospect::getCompanyName));
+        c.put("email", text(csv, "Email", Prospect::getEmail));
+        // Same value as the table's Phone column: direct phone, else mobile.
+        c.put("phone", text(csv, "Phone",
+                p -> p.getWorkPhone() != null ? p.getWorkPhone() : p.getMobilePhone()));
+        c.put("linkedin", text(csv, "LinkedIn", Prospect::getLinkedinUrl));
+        c.put("status", text(csv, "Status", p -> p.getOutreachStatus().name()));
+        c.put("assignedEmployee", text(csv, "Assigned Employee",
+                p -> p.getAssignedEmployee() == null ? null : p.getAssignedEmployee().getName()));
+        c.put("lastContacted", TableExport.Column.dateTime("Last Contacted", Prospect::getLastContactedAt));
+        c.put("nextAction", text(csv, "Next Action", Prospect::getNextAction));
+        c.put("provider", text(csv, "Source", Prospect::getProvider));
+        c.put("seniority", text(csv, "Seniority", Prospect::getSeniority));
+        c.put("department", text(csv, "Department", Prospect::getDepartment));
+        c.put("industry", text(csv, "Industry", Prospect::getIndustry));
+        c.put("city", text(csv, "City", Prospect::getCity));
+        c.put("state", text(csv, "State", Prospect::getState));
+        c.put("country", text(csv, "Country", Prospect::getCountry));
+        c.put("createdAt", TableExport.Column.dateTime("Imported Date", Prospect::getCreatedAt));
+
+        // ---- fields only the default file carries ----
+        c.put("emailStatus", text(csv, "Email Status", Prospect::getEmailStatus));
+        c.put("secondaryEmail", text(csv, "Secondary Email", Prospect::getSecondaryEmail));
+        c.put("workPhone", text(csv, "Direct Phone", Prospect::getWorkPhone));
+        c.put("mobilePhone", text(csv, "Mobile Phone", Prospect::getMobilePhone));
+        c.put("companyWebsite", text(csv, "Company Website", Prospect::getCompanyWebsite));
+        c.put("companyLinkedin", text(csv, "Company LinkedIn", Prospect::getCompanyLinkedinUrl));
+        c.put("companyPhone", text(csv, "Company Phone", Prospect::getCompanyPhone));
+        c.put("companyAddress", text(csv, "Company Address", Prospect::getCompanyAddress));
+        c.put("companyCity", text(csv, "Company City", Prospect::getCompanyCity));
+        c.put("companyState", text(csv, "Company State", Prospect::getCompanyState));
+        c.put("companyCountry", text(csv, "Company Country", Prospect::getCompanyCountry));
+        c.put("companyDescription", text(csv, "Company Description", Prospect::getCompanyDescription));
+        c.put("fitNotes", text(csv, "Enrichment Notes", Prospect::getFitNotes));
+        c.put("targetTitles", text(csv, "Target Titles", Prospect::getTargetTitles));
+        c.put("outreachStatus", text(csv, "Outreach Status", p -> p.getOutreachStatus().name()));
+        c.put("converted", text(csv, "Converted", p -> p.isConverted() ? "Yes" : "No"));
+        c.put("sourceOwner", text(csv, "Source Owner", Prospect::getSourceOwner));
+
+        return c;
     }
 
     // Imported text comes from third parties. In a CSV, a value that a
