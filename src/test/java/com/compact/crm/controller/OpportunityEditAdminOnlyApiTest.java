@@ -1,0 +1,249 @@
+package com.compact.crm.controller;
+
+import com.compact.crm.entity.ActivityType;
+import com.compact.crm.entity.Employee;
+import com.compact.crm.entity.FollowUp;
+import com.compact.crm.entity.Industry;
+import com.compact.crm.entity.Lead;
+import com.compact.crm.entity.LeadSourceMaster;
+import com.compact.crm.entity.Opportunity;
+import com.compact.crm.entity.Permission;
+import com.compact.crm.entity.Role;
+import com.compact.crm.entity.RolePermission;
+import com.compact.crm.enums.FollowUpStatus;
+import com.compact.crm.enums.LeadStatus;
+import com.compact.crm.enums.LeadValidity;
+import com.compact.crm.enums.Scope;
+import com.compact.crm.repository.ActivityTypeRepository;
+import com.compact.crm.repository.EmployeeRepository;
+import com.compact.crm.repository.FollowUpRepository;
+import com.compact.crm.repository.IndustryRepository;
+import com.compact.crm.repository.LeadRepository;
+import com.compact.crm.repository.LeadSourceMasterRepository;
+import com.compact.crm.repository.OpportunityRepository;
+import com.compact.crm.repository.PermissionRepository;
+import com.compact.crm.repository.RolePermissionRepository;
+import com.compact.crm.repository.RoleRepository;
+import com.compact.crm.security.JwtService;
+import com.compact.crm.security.UserPrincipal;
+import com.compact.crm.util.BusinessClock;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Editing an Opportunity (PUT /api/opportunities/{id}) is ADMIN only,
+ * enforced server-side. EMPLOYEE and MANAGER are given every OPPORTUNITY_*
+ * permission at scope ALL here, so only the role check can be what stops
+ * them. A refused request must change neither the Opportunity nor the
+ * company name stored on its Lead. Viewing, listing and converting are
+ * deliberately unaffected.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class OpportunityEditAdminOnlyApiTest {
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private JwtService jwtService;
+    @Autowired private EmployeeRepository employeeRepository;
+    @Autowired private RoleRepository roleRepository;
+    @Autowired private PermissionRepository permissionRepository;
+    @Autowired private RolePermissionRepository rolePermissionRepository;
+    @Autowired private IndustryRepository industryRepository;
+    @Autowired private LeadSourceMasterRepository leadSourceMasterRepository;
+    @Autowired private LeadRepository leadRepository;
+    @Autowired private OpportunityRepository opportunityRepository;
+    @Autowired private FollowUpRepository followUpRepository;
+    @Autowired private ActivityTypeRepository activityTypeRepository;
+
+    private String adminToken;
+    private String managerToken;
+    private String employeeToken;
+    private Employee admin;
+    private Industry industry;
+    private LeadSourceMaster leadSource;
+
+    @BeforeEach
+    void setUp() {
+
+        Role adminRole = role("ADMIN", 100);
+        Role managerRole = role("MANAGER", 50);
+        Role employeeRole = role("EMPLOYEE", 10);
+
+        for (String code : new String[]{"LEAD_MANAGE", "LEAD_VIEW", "OPPORTUNITY_MANAGE", "OPPORTUNITY_VIEW",
+                "FOLLOWUP_VIEW", "FOLLOWUP_MANAGE"}) {
+            for (Role r : new Role[]{adminRole, managerRole, employeeRole}) {
+                grantAll(r, code);
+            }
+        }
+
+        admin = employee("edit-admin@test.com", "9310000001", adminRole);
+        adminToken = token(admin);
+        managerToken = token(employee("edit-manager@test.com", "9310000002", managerRole));
+        employeeToken = token(employee("edit-employee@test.com", "9310000003", employeeRole));
+
+        industry = industryRepository.save(Industry.builder().name("Edit Industry").build());
+        leadSource = leadSourceMasterRepository.save(LeadSourceMaster.builder().name("Edit Source").build());
+    }
+
+    private Role role(String name, int rank) {
+        return roleRepository.findAll().stream()
+                .filter(r -> name.equals(r.getName())).findFirst()
+                .orElseGet(() -> roleRepository.save(Role.builder().name(name).rank(rank).build()));
+    }
+
+    private void grantAll(Role role, String code) {
+
+        Permission p = permissionRepository.findAll().stream()
+                .filter(x -> code.equals(x.getCode())).findFirst()
+                .orElseGet(() -> permissionRepository.save(Permission.builder().code(code).build()));
+
+        boolean granted = rolePermissionRepository.findAll().stream()
+                .anyMatch(rp -> rp.getRole().getId().equals(role.getId()) && rp.getPermission().getId().equals(p.getId()));
+
+        if (!granted) {
+            rolePermissionRepository.save(RolePermission.builder().role(role).permission(p).scope(Scope.ALL).build());
+        }
+    }
+
+    private Employee employee(String email, String phone, Role role) {
+        return employeeRepository.save(Employee.builder()
+                .name(role.getName() + " user").email(email).phone(phone).password("x").role(role).build());
+    }
+
+    private String token(Employee e) {
+        return "Bearer " + jwtService.generateToken(new UserPrincipal(e));
+    }
+
+    private Lead lead(String company) {
+
+        Lead lead = leadRepository.save(Lead.builder()
+                .companyName(company).contactPerson("C").phone("1234567890")
+                .city("Pune").state("MH").industry(industry).leadSource(leadSource)
+                .leadStatus(LeadStatus.VALID).leadValidity(LeadValidity.VALID)
+                .assignedEmployee(admin).build());
+
+        ActivityType call = activityTypeRepository.findAll().stream().findFirst().orElseGet(() ->
+                activityTypeRepository.save(ActivityType.builder().name("Call").build()));
+
+        followUpRepository.save(FollowUp.builder()
+                .lead(lead).employee(admin).activityType(call).status(FollowUpStatus.PENDING)
+                .scheduledDate(LocalDateTime.now().plusDays(10)).remarks("Call to confirm").build());
+
+        return lead;
+    }
+
+    private String body(String title, String companyJson) {
+        return "{\"title\":\"" + title + "\",\"productValue\":1000,"
+                + "\"expectedClosingDate\":\"" + BusinessClock.today().plusDays(20) + "\","
+                + "\"salesStage\":\"IN PROGRESS\",\"leadValidity\":\"VALID\""
+                + (companyJson == null ? "" : "," + companyJson) + "}";
+    }
+
+    private Opportunity convert(String company) throws Exception {
+
+        Lead lead = lead(company);
+
+        mockMvc.perform(post("/api/opportunities/convert/" + lead.getId())
+                        .header("Authorization", adminToken).contentType("application/json")
+                        .content(body("Original deal", null)))
+                .andExpect(status().isOk());
+
+        return opportunityRepository.findAll().stream()
+                .filter(o -> o.getLead().getId().equals(lead.getId())).findFirst().orElseThrow();
+    }
+
+    private String edit() {
+        return body("Hacked deal", "\"companyName\":\"Hacked Co\",\"contactPerson\":\"Hacker\"");
+    }
+
+    @Test
+    void admin_canUpdateTheOpportunityAndItsCompanyName() throws Exception {
+
+        Opportunity o = convert("Acme");
+
+        mockMvc.perform(put("/api/opportunities/" + o.getId())
+                        .header("Authorization", adminToken).contentType("application/json")
+                        .content(edit()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Hacked deal"));
+
+        opportunityRepository.flush();
+        Opportunity reloaded = opportunityRepository.findById(o.getId()).orElseThrow();
+        assertThat(reloaded.getTitle()).isEqualTo("Hacked deal");
+        assertThat(reloaded.getContactPerson()).isEqualTo("Hacker");
+        assertThat(leadRepository.findById(o.getLead().getId()).orElseThrow().getCompanyName()).isEqualTo("Hacked Co");
+    }
+
+    @Test
+    void employee_andManager_getForbidden_andNothingChanges() throws Exception {
+
+        Opportunity o = convert("Acme Untouched");
+        Long leadId = o.getLead().getId();
+
+        for (String token : new String[]{employeeToken, managerToken}) {
+
+            mockMvc.perform(put("/api/opportunities/" + o.getId())
+                            .header("Authorization", token).contentType("application/json")
+                            .content(edit()))
+                    .andExpect(status().isForbidden());
+        }
+
+        opportunityRepository.flush();
+        Opportunity reloaded = opportunityRepository.findById(o.getId()).orElseThrow();
+        assertThat(reloaded.getTitle()).isEqualTo("Original deal");
+        assertThat(reloaded.getContactPerson()).isNotEqualTo("Hacker");
+        assertThat(leadRepository.findById(leadId).orElseThrow().getCompanyName()).isEqualTo("Acme Untouched");
+    }
+
+    @Test
+    void withoutAToken_updateIsRefused() throws Exception {
+
+        Opportunity o = convert("NoToken");
+
+        mockMvc.perform(put("/api/opportunities/" + o.getId())
+                        .contentType("application/json").content(edit()))
+                .andExpect(status().is4xxClientError());
+
+        assertThat(leadRepository.findById(o.getLead().getId()).orElseThrow().getCompanyName()).isEqualTo("NoToken");
+    }
+
+    @Test
+    void viewingListingAndConverting_stillWorkForNonAdmins() throws Exception {
+
+        Opportunity o = convert("Readable");
+
+        for (String token : new String[]{employeeToken, managerToken}) {
+
+            mockMvc.perform(get("/api/opportunities/" + o.getId()).header("Authorization", token))
+                    .andExpect(status().isOk());
+
+            mockMvc.perform(get("/api/opportunities").header("Authorization", token))
+                    .andExpect(status().isOk());
+        }
+
+        // Conversion is not part of this restriction.
+        Lead another = lead("Convertible");
+
+        mockMvc.perform(post("/api/opportunities/convert/" + another.getId())
+                        .header("Authorization", employeeToken).contentType("application/json")
+                        .content(body("Employee conversion", null)))
+                .andExpect(status().isOk());
+    }
+}
