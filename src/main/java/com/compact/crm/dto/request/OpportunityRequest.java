@@ -69,6 +69,12 @@ public class OpportunityRequest {
     // phone cannot be cleared once set. Format rules are checked in
     // OpportunityService only for a value that actually changes, so a
     // historical record with an odd phone stays editable.
+    // The company's name. It is stored once, on the originating Lead, and
+    // every Opportunity / Lead view reads it from there, so saving a changed
+    // value corrects it everywhere. null = leave as it is; once set it
+    // cannot be cleared.
+    private String companyName;
+
     private String contactPerson;
 
     private String contactPhone;

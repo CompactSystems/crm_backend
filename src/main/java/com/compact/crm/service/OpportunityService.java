@@ -327,11 +327,15 @@ public class OpportunityService {
     // The contact / line-item part of an edit, validated and resolved before
     // anything on the entity is touched. A null field means "not sent - keep".
     private record DetailsEdit(
-            String contactPerson, String contactPhone, String contactEmail,
+            String companyName, String contactPerson, String contactPhone, String contactEmail,
             List<OpportunityProduct> products, List<OpportunityBattery> batteries) {
     }
 
     private DetailsEdit resolveDetailsEdit(Opportunity opportunity, OpportunityRequest request) {
+
+        String company = editedText(request.getCompanyName(),
+                opportunity.getLead() == null ? null : opportunity.getLead().getCompanyName(),
+                "Company Name is required.", null, null);
 
         String person = editedText(request.getContactPerson(), opportunity.getContactPerson(),
                 "Contact Person is required.", null, null);
@@ -390,7 +394,7 @@ public class OpportunityService {
             }
         }
 
-        return new DetailsEdit(person, phone, email, products, batteries);
+        return new DetailsEdit(company, person, phone, email, products, batteries);
     }
 
     private static int quantityOf(Integer quantity) {
@@ -433,6 +437,12 @@ public class OpportunityService {
     }
 
     private static void applyDetailsEdit(Opportunity opportunity, DetailsEdit edit) {
+
+        // The company name lives on the Lead (the single source every view
+        // reads). Only written when sent and non-blank, so it is never nulled.
+        if (edit.companyName() != null && opportunity.getLead() != null) {
+            opportunity.getLead().setCompanyName(edit.companyName());
+        }
 
         opportunity.setContactPerson(edit.contactPerson());
         opportunity.setContactPhone(edit.contactPhone());
@@ -575,7 +585,8 @@ public class OpportunityService {
     private record Tracked(
             String title, String value, String validity, String stage, String subStatus,
             String closingDate, String lostReason, String reviewDate, String ackFor, String postponedReason,
-            String contactPerson, String contactPhone, String contactEmail, String products, String batteries) {
+            String companyName, String contactPerson, String contactPhone, String contactEmail,
+            String products, String batteries) {
 
         static Tracked of(Opportunity o) {
 
@@ -592,6 +603,7 @@ public class OpportunityService {
                     o.getPostponedReminderAcknowledgedFor() == null ? null
                             : o.getPostponedReminderAcknowledgedFor().toString(),
                     o.getPostponedReason(),
+                    o.getLead() == null ? null : o.getLead().getCompanyName(),
                     o.getContactPerson(),
                     o.getContactPhone(),
                     o.getContactEmail(),
@@ -622,6 +634,8 @@ public class OpportunityService {
                 before.postponedReason(), after.postponedReason());
         written += logChange(actor, opportunity, "Postponed reminder acknowledged for review date",
                 "postponedReminderAcknowledgedFor", before.ackFor(), after.ackFor());
+        written += logChange(actor, opportunity, "Company name", "companyName",
+                before.companyName(), after.companyName());
         written += logChange(actor, opportunity, "Contact person", "contactPerson",
                 before.contactPerson(), after.contactPerson());
         written += logChange(actor, opportunity, "Contact phone", "contactPhone",
@@ -1087,9 +1101,11 @@ public class OpportunityService {
         NextActionInput nextAction = requireNextAction(
                 opportunity.getId(), opportunity.getLead(), salesStage, nextActionOf(request));
 
-        // Contact details / products / batteries: validated now, written
-        // after the workflow rules. Only the Opportunity is changed - never
-        // its Lead, which keeps the values it was converted with.
+        // Company name / contact details / products / batteries: validated
+        // now, written after the workflow rules. The contact details,
+        // products and batteries change only the Opportunity (the Lead keeps
+        // the values it was converted with); the company name is the one
+        // value stored on the Lead, so it is corrected there.
         DetailsEdit details = resolveDetailsEdit(opportunity, request);
 
         Tracked before = Tracked.of(opportunity);

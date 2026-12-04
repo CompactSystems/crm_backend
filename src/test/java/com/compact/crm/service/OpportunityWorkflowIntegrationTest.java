@@ -1511,4 +1511,68 @@ class OpportunityWorkflowIntegrationTest {
         assertThat(followUpService.createFollowUp(bad).getId()).isNotNull();
     }
 
+    // ---------------------------------------------------------------- company name / contact edit
+
+    @Test
+    void editingCompanyNameAndContacts_persistsAndShowsOnOpportunityAndLead() {
+
+        Opportunity o = convert("Acme Pvt Lt", "IN PROGRESS");
+        Long leadId = o.getLead().getId();
+
+        OpportunityRequest edit = request("IN PROGRESS", future());
+        edit.setCompanyName("  Acme Pvt Ltd ");
+        edit.setContactPerson("New Person");
+        edit.setContactPhone("9876543210");
+        edit.setContactEmail("new@acme.com");
+
+        Opportunity saved = opportunityService.updateOpportunity(o.getId(), edit);
+
+        assertThat(saved.getId()).isEqualTo(o.getId());
+        assertThat(saved.getLead().getId()).isEqualTo(leadId);
+
+        // Re-read from the database: the correction is stored, not just returned.
+        opportunityRepository.flush();
+        Opportunity reloaded = opportunityRepository.findById(o.getId()).orElseThrow();
+        assertThat(reloaded.getLead().getCompanyName()).isEqualTo("Acme Pvt Ltd");
+        assertThat(reloaded.getContactPerson()).isEqualTo("New Person");
+        assertThat(reloaded.getContactPhone()).isEqualTo("9876543210");
+        assertThat(reloaded.getContactEmail()).isEqualTo("new@acme.com");
+
+        // The Lead views read the same (single) company name; no duplicate records.
+        assertThat(leadRepository.findById(leadId).orElseThrow().getCompanyName()).isEqualTo("Acme Pvt Ltd");
+        assertThat(opportunityRepository.count()).isEqualTo(1);
+        assertThat(leadRepository.count()).isEqualTo(1);
+
+        // The change is in the history.
+        assertThat(opportunityHistory(o.getId()))
+                .anyMatch(a -> String.valueOf(a.getDescription()).contains("Company name"));
+    }
+
+    @Test
+    void editWithoutCompanyName_keepsItAndTheOtherFields() {
+
+        Opportunity o = convert("KeepCo", "IN PROGRESS");
+
+        Opportunity saved = opportunityService.updateOpportunity(o.getId(), request("IN PROGRESS", future()));
+
+        assertThat(saved.getLead().getCompanyName()).isEqualTo("KeepCo");
+        assertThat(saved.getContactPerson()).isEqualTo("Contact");
+        assertThat(saved.getContactPhone()).isEqualTo("1234567890");
+    }
+
+    @Test
+    void blankCompanyName_isRejectedAndNothingChanges() {
+
+        Opportunity o = convert("StayCo", "IN PROGRESS");
+
+        OpportunityRequest edit = request("IN PROGRESS", future());
+        edit.setCompanyName("   ");
+
+        assertThatThrownBy(() -> opportunityService.updateOpportunity(o.getId(), edit))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Company Name is required.");
+
+        assertThat(leadRepository.findById(o.getLead().getId()).orElseThrow().getCompanyName()).isEqualTo("StayCo");
+    }
+
 }
