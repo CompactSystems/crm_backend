@@ -94,7 +94,7 @@ public final class ReadableExportPolicies {
                         "secondary_email", "city", "state", "pincode", "campaign_code", "industry_id",
                         "other_industry_detail", "description", "lead_status", "lead_validity", "lead_source_id",
                         "assigned_employee_id", "final_remarks", "invalid_reason", "contact_deadline", "closed_at",
-                        "created_at", "updated_at")
+                        "amc_from_date", "amc_to_date", "created_at", "updated_at")
                 // legacy (see LEGACY_COLUMNS): business values of older leads
                 .include("website", "interested_product", "lead_source", "product_id")
                 .refersTo("product_id", "products")

@@ -146,6 +146,13 @@ public class Lead {
     // historical leads (they are never flagged as overdue).
     private java.time.LocalDate contactDeadline;
 
+    // AMC (Annual Maintenance Contract) validity period. Calendar dates, both
+    // optional; the only AMC data kept. Opportunities and Customers read these
+    // through their linked Lead rather than copying them.
+    private java.time.LocalDate amcFromDate;
+
+    private java.time.LocalDate amcToDate;
+
     // ---- computed for the UI (never persisted) ----
 
     // How the lead is displayed under the simplified NEW / VALID / INVALID

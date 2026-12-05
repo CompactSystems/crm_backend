@@ -138,7 +138,7 @@ class LeadExportWorkbookTest {
         assertThat(extra).containsExactly(
                 "Alternate Phone", "Secondary Email", "State", "Lead Category", "Lead Status",
                 "Invalid Reason", "Lead Source", "Industry", "Campaign Code", "Products", "Batteries",
-                "Lead ID", "Last Updated");
+                "AMC From Date", "AMC To Date", "Lead ID", "Last Updated");
 
         assertThat(extra).doesNotContainAnyElementsOf(EXPECTED_BUSINESS_HEADERS);
         assertThat(new HashSet<>(headers)).hasSameSizeAs(headers);

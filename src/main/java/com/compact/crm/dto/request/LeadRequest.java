@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -78,4 +79,27 @@ public class LeadRequest {
 
     @Valid
     private List<LeadProductRequest> products;
+
+    // Optional AMC (Annual Maintenance Contract) validity period - calendar
+    // dates, ISO yyyy-MM-dd. Either or both may be absent. The setters below
+    // record whether the JSON actually carried the key, so an update can tell
+    // "key absent" (older client: keep the stored date) from "key sent as
+    // null/empty" (the user cleared the date).
+    private java.time.LocalDate amcFromDate;
+    private java.time.LocalDate amcToDate;
+
+    @JsonIgnore
+    private transient boolean amcFromDateProvided;
+    @JsonIgnore
+    private transient boolean amcToDateProvided;
+
+    public void setAmcFromDate(java.time.LocalDate amcFromDate) {
+        this.amcFromDate = amcFromDate;
+        this.amcFromDateProvided = true;
+    }
+
+    public void setAmcToDate(java.time.LocalDate amcToDate) {
+        this.amcToDate = amcToDate;
+        this.amcToDateProvided = true;
+    }
 }

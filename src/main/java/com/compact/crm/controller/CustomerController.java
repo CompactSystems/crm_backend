@@ -130,6 +130,12 @@ public class CustomerController {
                 cu -> cu.getOpportunity() != null ? OpportunityService.describeProducts(cu.getOpportunity()) : null));
         c.put("batteries", TableExport.Column.text("Batteries",
                 cu -> cu.getOpportunity() != null ? OpportunityService.describeBatteries(cu.getOpportunity()) : null));
+        c.put("amcFromDate", TableExport.Column.date("AMC From Date",
+                cu -> cu.getOpportunity() != null && cu.getOpportunity().getLead() != null
+                        ? cu.getOpportunity().getLead().getAmcFromDate() : null));
+        c.put("amcToDate", TableExport.Column.date("AMC To Date",
+                cu -> cu.getOpportunity() != null && cu.getOpportunity().getLead() != null
+                        ? cu.getOpportunity().getLead().getAmcToDate() : null));
         c.put("assignedEmployee", TableExport.Column.text("Assigned Employee",
                 cu -> cu.getAssignedEmployee() != null ? cu.getAssignedEmployee().getName() : null));
         c.put("createdAt", TableExport.Column.dateTime("Created Date", Customer::getCreatedAt));

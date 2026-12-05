@@ -131,6 +131,7 @@ public class LeadService {
         // direct API call cannot skip it. Not a database constraint - older
         // leads without a product still exist and stay editable (see updateLead).
         requireProduct(request, true);
+        requireValidAmcPeriod(request.getAmcFromDate(), request.getAmcToDate());
 
         Lead lead = Lead.builder()
                 .companyName(request.getCompanyName())
@@ -161,6 +162,8 @@ public class LeadService {
                                 .orElseThrow(() -> new ResourceNotFoundException("Lead Source not found"))
                 )
                 .assignedEmployee(employee)
+                .amcFromDate(request.getAmcFromDate())
+                .amcToDate(request.getAmcToDate())
                 .build();
         lead.setFinalRemarks(request.getFinalRemarks());
 
@@ -190,6 +193,16 @@ public class LeadService {
         String trimmed = value.trim();
 
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    static final String AMC_RANGE_MESSAGE = "AMC To Date cannot be earlier than AMC From Date.";
+
+    // Both dates are optional; only a pair that runs backwards is rejected.
+    static void requireValidAmcPeriod(LocalDate from, LocalDate to) {
+
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new IllegalArgumentException(AMC_RANGE_MESSAGE);
+        }
     }
 
     static final String PRODUCT_REQUIRED_MESSAGE = "Please select at least one Product.";
@@ -604,6 +617,12 @@ public class LeadService {
         // its last one can be removed.
         requireProduct(request, !lead.getLeadProducts().isEmpty());
 
+        // AMC dates: a key the client did not send keeps the stored value; a
+        // key sent (even as null) replaces it, which is how a date is cleared.
+        LocalDate amcFrom = request.isAmcFromDateProvided() ? request.getAmcFromDate() : lead.getAmcFromDate();
+        LocalDate amcTo = request.isAmcToDateProvided() ? request.getAmcToDate() : lead.getAmcToDate();
+        requireValidAmcPeriod(amcFrom, amcTo);
+
         lead.setCompanyName(request.getCompanyName());
         lead.setContactPerson(request.getContactPerson());
         lead.setDesignation(request.getDesignation());
@@ -615,6 +634,8 @@ public class LeadService {
         lead.setState(request.getState());
         lead.setPincode(request.getPincode());
         lead.setFinalRemarks(request.getFinalRemarks());
+        lead.setAmcFromDate(amcFrom);
+        lead.setAmcToDate(amcTo);
 
         lead.setIndustry(
                 industryRepository.findById(request.getIndustryId())

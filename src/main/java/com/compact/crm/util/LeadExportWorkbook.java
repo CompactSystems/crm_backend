@@ -161,6 +161,8 @@ public final class LeadExportWorkbook {
             col("Campaign Code", Kind.TEXT, 20, r -> r.lead().getCampaignCode()),
             col("Products", Kind.WRAP, 32, r -> describeProducts(r.lead())),
             col("Batteries", Kind.WRAP, 28, r -> describeBatteries(r.lead())),
+            col("AMC From Date", Kind.DATE, 14, r -> r.lead().getAmcFromDate()),
+            col("AMC To Date", Kind.DATE, 14, r -> r.lead().getAmcToDate()),
             col("Lead ID", Kind.INTEGER, 9, r -> r.lead().getId()),
             col("Last Updated", Kind.DATETIME, 18, r -> r.lead().getUpdatedAt())
     );
