@@ -164,8 +164,12 @@ public class CustomerController {
         List<Customer> customers = customerService.findForExport(
                 criteria, parseIds(ids), parseIds(excludeIds), sortBy, sortDir);
 
+        customers = TableExport.sortByCompany(customers, Customer::getCompanyName, Customer::getId);
+
         return TableExport.response("customers", format, "Customers",
-                TableExport.select(EXPORT_COLUMNS, columns, DEFAULT_EXPORT_COLUMNS), customers);
+                TableExport.withSerialNumber(
+                        TableExport.select(EXPORT_COLUMNS, columns, DEFAULT_EXPORT_COLUMNS), customers, format),
+                customers);
     }
 
     private List<Long> parseIds(String ids) {

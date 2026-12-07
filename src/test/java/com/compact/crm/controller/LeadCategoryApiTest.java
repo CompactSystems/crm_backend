@@ -250,6 +250,26 @@ class LeadCategoryApiTest {
     }
 
     @Test
+    void leadExport_xlsx_isSortedByCompanyCaseInsensitively_withSerialNumbersInThatOrder() throws Exception {
+
+        // no sortBy: the export itself imposes A-Z by organisation
+        byte[] bytes = mockMvc.perform(get("/api/leads/export?category=ALL").header("Authorization", bearer(admin)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+
+        XSSFSheet sheet = new XSSFWorkbook(new ByteArrayInputStream(bytes)).getSheetAt(0);
+        int companyCol = columnOf(sheet, "Organisation name");
+        List<String> companies = new ArrayList<>();
+
+        for (int r = 1; r <= sheet.getLastRowNum(); r++) {
+            assertThat((int) sheet.getRow(r).getCell(0).getNumericCellValue()).isEqualTo(r);
+            companies.add(sheet.getRow(r).getCell(companyCol).getStringCellValue());
+        }
+
+        assertThat(companies).hasSizeGreaterThan(1)
+                .isSortedAccordingTo(String.CASE_INSENSITIVE_ORDER);
+    }
+
+    @Test
     void leadExport_xlsx_usesTheBusinessLayout_withRelatedRecordsMappedPerRow() throws Exception {
 
         byte[] bytes = mockMvc.perform(get("/api/leads/export?category=ALL&sortBy=companyName&sortDir=asc")

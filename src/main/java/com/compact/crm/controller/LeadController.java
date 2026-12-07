@@ -214,10 +214,13 @@ public class LeadController {
             LeadService.LeadExportData data = leadService.findForWorkbookExport(
                     criteria, idList, parseIds(excludeIds), sortBy, sortDir, categories);
 
-            byte[] body = LeadExportWorkbook.toXlsx(
-                    data.leads(), data.opportunityByLeadId(), BusinessClock.today());
+            // A-Z by company; the workbook's S.NO column numbers that final order.
+            List<Lead> sortedLeads = TableExport.sortByCompany(data.leads(), Lead::getCompanyName, Lead::getId);
 
-            return TableExport.xlsxResponse("leads", body, data.leads().size());
+            byte[] body = LeadExportWorkbook.toXlsx(
+                    sortedLeads, data.opportunityByLeadId(), BusinessClock.today());
+
+            return TableExport.xlsxResponse("leads", body, sortedLeads.size());
         }
 
         // CSV keeps its original column set unchanged.
@@ -244,7 +247,10 @@ public class LeadController {
                 TableExport.Column.dateTime("Created Date", Lead::getCreatedAt)
         );
 
-        return TableExport.response("leads", format, "Leads", columns, leads);
+        leads = TableExport.sortByCompany(leads, Lead::getCompanyName, Lead::getId);
+
+        return TableExport.response("leads", format, "Leads",
+                columns, leads);
     }
 
     private List<Long> parseIds(String ids) {

@@ -137,7 +137,10 @@ public class FollowUpController {
                 TableExport.Column.text("Remarks", FollowUp::getRemarks)
         );
 
-        return TableExport.response("followups", format, "Follow-Ups", columns, followUps);
+        followUps = TableExport.sortByCompany(followUps, fu -> fu.getRelated().companyName(), FollowUp::getId);
+
+        return TableExport.response("followups", format, "Follow-Ups",
+                TableExport.withSerialNumber(columns, followUps, format), followUps);
     }
 
     private List<Long> parseIds(String ids) {

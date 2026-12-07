@@ -108,7 +108,7 @@ class OpportunityReportingApiTest {
     private static final List<String> ALL_PERMISSIONS = List.of(
             "LEAD_VIEW", "LEAD_MANAGE", "LEAD_EXPORT",
             "OPPORTUNITY_VIEW", "OPPORTUNITY_MANAGE", "OPPORTUNITY_EXPORT",
-            "CUSTOMER_VIEW", "CUSTOMER_EXPORT", "FOLLOWUP_VIEW", "FOLLOWUP_MANAGE", "ACTIVITY_VIEW");
+            "CUSTOMER_VIEW", "CUSTOMER_EXPORT", "FOLLOWUP_VIEW", "FOLLOWUP_MANAGE", "FOLLOWUP_EXPORT", "ACTIVITY_VIEW");
 
     private Employee admin;
     private Employee staffA;
@@ -491,10 +491,10 @@ class OpportunityReportingApiTest {
                 adminToken, 200);
 
         List<List<String>> rows = csv(export);
-        assertThat(rows.get(0)).containsExactly("S. No.", "Company", "Contact Person", "Contact Phone", "Contact Email",
+        assertThat(rows.get(0)).containsExactly("Company", "Contact Person", "Contact Phone", "Contact Email",
                 "Products", "Batteries", "Expected Closing Date", "Stage", "Assigned Employee");
         assertThat(rows).hasSize(2);
-        assertThat(rows.get(1)).containsExactly("1", "Sunrise Foods", "Anita Desai", "9000011111", "anita@sunrisefoods.test",
+        assertThat(rows.get(1)).containsExactly("Sunrise Foods", "Anita Desai", "9000011111", "anita@sunrisefoods.test",
                 "Inverter 5kVA x3", "Lithium 48V x1", newClosing, "IN PROGRESS", "Report Admin");
     }
 
@@ -659,7 +659,7 @@ class OpportunityReportingApiTest {
 
         List<List<String>> rows = csv(all);
         Set<String> titles = new HashSet<>();
-        rows.subList(1, rows.size()).forEach(r -> titles.add(r.get(1)));
+        rows.subList(1, rows.size()).forEach(r -> titles.add(r.get(0)));
         assertThat(rows).hasSize(106);
         assertThat(titles).hasSize(105).allMatch(t -> t.startsWith("A-") && !t.startsWith("A-WON"));
 
@@ -674,7 +674,7 @@ class OpportunityReportingApiTest {
                 .andExpect(header().string("X-Export-Row-Count", "103"))
                 .andReturn();
 
-        List<String> remaining = csv(minus).stream().skip(1).map(r -> r.get(1)).toList();
+        List<String> remaining = csv(minus).stream().skip(1).map(r -> r.get(0)).toList();
         assertThat(remaining).hasSize(103).doesNotContain("A-001", "A-103");
 
         // The line items / next follow-up for 105 rows are loaded in a few
@@ -700,12 +700,110 @@ class OpportunityReportingApiTest {
                         .param("assignedEmployeeId", staffA.getId().toString()).param("format", "csv"))
                 .andExpect(header().string("X-Export-Row-Count", "108"));
 
-        // Other funnels' exports are not re-indexed: no S. No. column.
-        MvcResult other = mockMvc.perform(get("/api/opportunities/export").header("Authorization", adminToken)
-                        .param("assignedEmployeeId", staffA.getId().toString())
-                        .param("columns", "title").param("format", "csv"))
-                .andReturn();
-        assertThat(csv(other).get(0)).containsExactly("Opportunity Title");
+    }
+
+    // Every Opportunity export (any tab), XLSX: rows A-Z by organisation, case
+    // insensitive, ties by id, blanks last, with S. No. 1..N matching that
+    // order; the data columns are unchanged. CSV is sorted the same way but
+    // keeps its original columns.
+    @Test
+    void export_isSortedAndIndexed_forEveryTab_xlsx_andCsvKeepsItsColumns() throws Exception {
+
+        Opportunity zeta = storedOpportunity("zeta", staffA, inProgress, productA, batteryA);
+        Opportunity alpha = storedOpportunity("Alpha", staffA, inProgress, productA, batteryA);
+        Opportunity betaWon = storedOpportunity("beta", staffA, won, productA, batteryA);
+        Opportunity betaInProgress = storedOpportunity("Beta", staffA, inProgress, productA, batteryA);
+        Opportunity blank = storedOpportunity("blank", staffA, inProgress, productA, batteryA);
+        blank.getLead().setCompanyName("  ");
+        leadRepository.save(blank.getLead());
+        flushAndClear();
+
+        // In Progress tab
+        List<List<String>> active = xlsx(mockMvc.perform(get("/api/opportunities/export")
+                .header("Authorization", adminToken).param("activeOnly", "true")
+                .param("columns", "company,title")).andReturn());
+        assertThat(active.get(0)).containsExactly("S. No.", "Company", "Opportunity Title");
+        assertThat(active.subList(1, active.size())).containsExactly(
+                List.of("1", "Alpha Co", "Alpha"), List.of("2", "Beta Co", "Beta"),
+                List.of("3", "zeta Co", "zeta"), List.of("4", "  ", "blank"));
+
+        // Any other tab / the unfiltered list: WON included, same convention
+        List<List<String>> all = xlsx(mockMvc.perform(get("/api/opportunities/export")
+                .header("Authorization", adminToken).param("columns", "company,title")).andReturn());
+        assertThat(all.subList(1, all.size())).extracting(r -> r.get(0))
+                .containsExactly("1", "2", "3", "4", "5");
+        assertThat(all.subList(1, all.size())).extracting(r -> r.get(2))
+                .containsExactly("Alpha", "beta", "Beta", "zeta", "blank");
+
+        // CSV: sorted, original columns (no S. No.)
+        List<List<String>> csvRows = csv(mockMvc.perform(get("/api/opportunities/export")
+                .header("Authorization", adminToken).param("columns", "company,title")
+                .param("format", "csv")).andReturn());
+        assertThat(csvRows.get(0)).containsExactly("Company", "Opportunity Title");
+        assertThat(csvRows.subList(1, csvRows.size())).extracting(r -> r.get(1))
+                .containsExactly("Alpha", "beta", "Beta", "zeta", "blank");
+    }
+
+    // Customers and Follow-ups follow the same XLSX convention as Opportunities:
+    // A-Z by company (case-insensitive), S. No. 1..N in that order, other
+    // columns unchanged.
+    @Test
+    void customerAndFollowUpExports_areSortedAndIndexed() throws Exception {
+
+        String[] titles = {"zeta", "Alpha", "beta"};
+        int n = 0;
+
+        for (String t : titles) {
+
+            Opportunity o = storedOpportunity(t, staffA, won, productA, batteryA);
+
+            customerRepository.save(Customer.builder()
+                    .customerCode("CUSTX" + (++n)).companyName(t + " Co").contactPerson("P")
+                    .phone("9812300000").email("p@x.test").assignedEmployee(staffA).opportunity(o).build());
+
+            followUpRepository.save(com.compact.crm.entity.FollowUp.builder()
+                    .lead(o.getLead()).employee(staffA)
+                    .activityType(activityType)
+                    .status(com.compact.crm.enums.FollowUpStatus.PENDING)
+                    .scheduledDate(java.time.LocalDateTime.now().plusDays(3)).remarks("r").build());
+        }
+
+        flushAndClear();
+
+        List<List<String>> customers = xlsx(mockMvc.perform(get("/api/customers/export")
+                .header("Authorization", adminToken)
+                .param("columns", "customerCode,companyName")).andReturn());
+        assertThat(customers.get(0)).containsExactly("S. No.", "Customer Code", "Company");
+        assertThat(customers.subList(1, customers.size())).extracting(r -> r.get(0) + "|" + r.get(2))
+                .containsExactly("1|Alpha Co", "2|beta Co", "3|zeta Co");
+
+        List<List<String>> followUps = xlsx(mockMvc.perform(get("/api/followups/export")
+                .header("Authorization", adminToken)).andReturn());
+        assertThat(followUps.get(0).subList(0, 2)).containsExactly("S. No.", "Company");
+        assertThat(followUps.subList(1, followUps.size())).extracting(r -> r.get(0) + "|" + r.get(1))
+                .containsExactly("1|Alpha Co", "2|beta Co", "3|zeta Co");
+    }
+
+    private List<List<String>> xlsx(MvcResult result) throws Exception {
+
+        List<List<String>> rows = new ArrayList<>();
+
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(result.getResponse().getContentAsByteArray()))) {
+
+            org.apache.poi.ss.usermodel.Sheet sheet = book.getSheetAt(0);
+            org.apache.poi.ss.usermodel.DataFormatter fmt = new org.apache.poi.ss.usermodel.DataFormatter();
+
+            for (int r = 0; r <= sheet.getLastRowNum(); r++) {
+                List<String> cells = new ArrayList<>();
+                for (int c = 0; c < sheet.getRow(r).getLastCellNum(); c++) {
+                    cells.add(sheet.getRow(r).getCell(c) == null ? "" : fmt.formatCellValue(sheet.getRow(r).getCell(c)));
+                }
+                rows.add(cells);
+            }
+        }
+
+        return rows;
     }
 
     @Test

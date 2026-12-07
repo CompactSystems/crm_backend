@@ -72,6 +72,48 @@ public final class TableExport {
     private TableExport() {
     }
 
+    // Export convention: rows A-Z by company / organisation name (case-insensitive,
+    // blank or missing names last, id as a stable tie-break), then numbered 1..N
+    // in that final order by a leading "S. No." column.
+    public static <T> List<T> sortByCompany(List<T> rows, Function<T, String> companyName, Function<T, Long> id) {
+
+        Function<T, String> name = r -> {
+            String n = companyName.apply(r);
+            return n == null ? "" : n.trim();
+        };
+
+        return rows.stream()
+                .sorted(java.util.Comparator
+                        .comparing((T r) -> name.apply(r).isEmpty())
+                        .thenComparing(name::apply, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(id, java.util.Comparator.nullsLast(java.util.Comparator.<Long>naturalOrder())))
+                .toList();
+    }
+
+    public static <T> List<Column<T>> withSerialNumber(List<Column<T>> columns, List<T> sortedRows) {
+
+        Map<T, Integer> position = new java.util.IdentityHashMap<>();
+
+        for (int i = 0; i < sortedRows.size(); i++) {
+            position.put(sortedRows.get(i), i + 1);
+        }
+
+        List<Column<T>> withIndex = new ArrayList<>();
+        withIndex.add(Column.integer(SERIAL_HEADER, position::get));
+        withIndex.addAll(columns);
+
+        return withIndex;
+    }
+
+    // XLSX only: a CSV keeps its column schema (integrations may depend on it)
+    // but is still sorted the same way.
+    public static <T> List<Column<T>> withSerialNumber(
+            List<Column<T>> columns, List<T> sortedRows, String format) {
+        return isCsv(format) ? columns : withSerialNumber(columns, sortedRows);
+    }
+
+    public static final String SERIAL_HEADER = "S. No.";
+
     public enum Type {
         // Any identifier or free text, including phone numbers: never numeric.
         TEXT,

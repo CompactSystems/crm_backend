@@ -104,4 +104,36 @@ class FullReportExcelExportServiceTest {
         assertThat(shown).containsEntry("Expected Closing Date", "04/05/2030")
                 .containsEntry("Created At", "04/05/2030 09:30");
     }
+
+    @Test
+    void recordSheets_areSortedByCompany_withSerialNumbersInThatOrder() throws Exception {
+
+        FullReportResponse report = FullReportResponse.builder()
+                .summary(FullReportSummary.builder().productTotals(List.of()).batteryTotals(List.of()).build())
+                .leads(List.of(
+                        FullReportLeadRow.builder().leadId(1L).companyName("zeta").build(),
+                        FullReportLeadRow.builder().leadId(2L).companyName(null).build(),
+                        FullReportLeadRow.builder().leadId(4L).companyName("Beta").build(),
+                        FullReportLeadRow.builder().leadId(3L).companyName("beta").build(),
+                        FullReportLeadRow.builder().leadId(5L).companyName("Alpha").build()))
+                .opportunities(List.of()).customers(List.of())
+                .productLineItems(List.of()).batteryLineItems(List.of())
+                .build();
+
+        byte[] xlsx = new FullReportExcelExportService().export(report, Set.of("LEAD"), FullReportService.ALL_SECTIONS);
+        XSSFSheet sheet = new XSSFWorkbook(new ByteArrayInputStream(xlsx)).getSheet("Leads");
+
+        assertThat(sheet.getRow(2).getCell(0).getStringCellValue()).isEqualTo("S. No.");
+        assertThat(sheet.getRow(2).getCell(1).getStringCellValue()).isEqualTo("Lead ID");
+
+        List<String> order = new java.util.ArrayList<>();
+
+        for (int r = 3; r <= sheet.getLastRowNum(); r++) {
+            assertThat((int) sheet.getRow(r).getCell(0).getNumericCellValue()).isEqualTo(r - 2);
+            order.add(String.valueOf((long) sheet.getRow(r).getCell(1).getNumericCellValue()));
+        }
+
+        // Alpha, beta(3), Beta(4) - equal names by id - zeta, blank last
+        assertThat(order).containsExactly("5", "3", "4", "1", "2");
+    }
 }

@@ -275,49 +275,21 @@ public class OpportunityController {
         List<TableExport.Column<Opportunity>> exportColumns =
                 TableExport.select(EXPORT_COLUMNS, columns, DEFAULT_EXPORT_COLUMNS);
 
-        // The In Progress tab exports with activeOnly=true: A-Z by organisation
-        // name over the whole exported dataset, with a leading S. No. column.
-        // Every other export keeps its own order and columns.
-        if (Boolean.TRUE.equals(criteria.getActiveOnly())) {
-            opportunities = sortByOrganisation(opportunities);
-            exportColumns = withSerialNumber(exportColumns, opportunities);
-        }
+        // Every Opportunity tab: A-Z by organisation; XLSX also gets S. No. 1..N.
+        opportunities = sortByOrganisation(opportunities);
+        exportColumns = TableExport.withSerialNumber(exportColumns, opportunities, format);
 
         return TableExport.response("opportunities", format, "Opportunities", exportColumns, opportunities);
     }
 
-    // Case-insensitive A-Z by the Lead's company name; blank/missing names last;
-    // Opportunity id breaks ties so the order is stable.
     static List<Opportunity> sortByOrganisation(List<Opportunity> rows) {
-
-        java.util.Comparator<Opportunity> byName = java.util.Comparator.comparing(
-                o -> lead(o) == null || lead(o).getCompanyName() == null ? "" : lead(o).getCompanyName().trim(),
-                String.CASE_INSENSITIVE_ORDER);
-
-        return rows.stream()
-                .sorted(java.util.Comparator
-                        .comparing((Opportunity o) -> lead(o) == null || lead(o).getCompanyName() == null
-                                || lead(o).getCompanyName().isBlank())
-                        .thenComparing(byName)
-                        .thenComparing(Opportunity::getId, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
-                .toList();
+        return TableExport.sortByCompany(rows,
+                o -> lead(o) == null ? null : lead(o).getCompanyName(), Opportunity::getId);
     }
 
-    // "S. No." as the first column: 1..N in the order of the (sorted) rows.
     static List<TableExport.Column<Opportunity>> withSerialNumber(
             List<TableExport.Column<Opportunity>> columns, List<Opportunity> sortedRows) {
-
-        Map<Opportunity, Integer> position = new java.util.IdentityHashMap<>();
-
-        for (int i = 0; i < sortedRows.size(); i++) {
-            position.put(sortedRows.get(i), i + 1);
-        }
-
-        List<TableExport.Column<Opportunity>> withIndex = new java.util.ArrayList<>();
-        withIndex.add(TableExport.Column.integer("S. No.", position::get));
-        withIndex.addAll(columns);
-
-        return withIndex;
+        return TableExport.withSerialNumber(columns, sortedRows);
     }
 
     // "Backup Opportunities": ONE workbook (sheet "Opportunities") holding every

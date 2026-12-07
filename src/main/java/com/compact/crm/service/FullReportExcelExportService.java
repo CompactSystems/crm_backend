@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -35,35 +36,40 @@ public class FullReportExcelExportService {
         if (recordTypes.contains("LEAD")) {
             writeSheet(
                     workbook, styles, "Leads",
-                    leadColumns(sections), report.getLeads()
+                    leadColumns(sections), report.getLeads(),
+                    FullReportLeadRow::getCompanyName, FullReportLeadRow::getLeadId
             );
         }
 
         if (recordTypes.contains("OPPORTUNITY")) {
             writeSheet(
                     workbook, styles, "Opportunities",
-                    opportunityColumns(sections), report.getOpportunities()
+                    opportunityColumns(sections), report.getOpportunities(),
+                    FullReportOpportunityRow::getCompanyName, FullReportOpportunityRow::getOpportunityId
             );
         }
 
         if (recordTypes.contains("CUSTOMER")) {
             writeSheet(
                     workbook, styles, "Customers",
-                    customerColumns(sections), report.getCustomers()
+                    customerColumns(sections), report.getCustomers(),
+                    FullReportCustomerRow::getCompanyName, FullReportCustomerRow::getCustomerId
             );
         }
 
         if (sections.contains("PRODUCT_INFO")) {
             writeSheet(
                     workbook, styles, "Product Line Items",
-                    productLineItemColumns(), report.getProductLineItems()
+                    productLineItemColumns(), report.getProductLineItems(),
+                    FullReportProductLineItem::getCompanyName, FullReportProductLineItem::getLeadId
             );
         }
 
         if (sections.contains("BATTERY_INFO")) {
             writeSheet(
                     workbook, styles, "Battery Line Items",
-                    batteryLineItemColumns(), report.getBatteryLineItems()
+                    batteryLineItemColumns(), report.getBatteryLineItems(),
+                    FullReportBatteryLineItem::getCompanyName, FullReportBatteryLineItem::getLeadId
             );
         }
 
@@ -240,6 +246,33 @@ public class FullReportExcelExportService {
     }
 
     // ---------------- SHEET WRITERS ----------------
+
+    // Record sheets: rows A-Z by company (stable for equal names, blanks last),
+    // with a leading "S. No." column numbering that final order from 1.
+    private <T> void writeSheet(
+            Workbook workbook,
+            Styles styles,
+            String sheetName,
+            List<ColumnSpec<T>> dataColumns,
+            List<T> unsortedRows,
+            Function<T, String> companyName,
+            Function<T, Long> id
+    ) {
+
+        List<T> rows = TableExport.sortByCompany(unsortedRows, companyName, id);
+
+        Map<T, Integer> position = new java.util.IdentityHashMap<>();
+
+        for (int i = 0; i < rows.size(); i++) {
+            position.put(rows.get(i), i + 1);
+        }
+
+        List<ColumnSpec<T>> columns = new ArrayList<>();
+        columns.add(new ColumnSpec<>(TableExport.SERIAL_HEADER, position::get));
+        columns.addAll(dataColumns);
+
+        writeSheet(workbook, styles, sheetName, columns, rows);
+    }
 
     private <T> void writeSheet(
             Workbook workbook,
