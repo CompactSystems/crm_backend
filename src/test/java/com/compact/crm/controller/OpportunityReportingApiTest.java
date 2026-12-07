@@ -491,10 +491,10 @@ class OpportunityReportingApiTest {
                 adminToken, 200);
 
         List<List<String>> rows = csv(export);
-        assertThat(rows.get(0)).containsExactly("Company", "Contact Person", "Contact Phone", "Contact Email",
+        assertThat(rows.get(0)).containsExactly("S. No.", "Company", "Contact Person", "Contact Phone", "Contact Email",
                 "Products", "Batteries", "Expected Closing Date", "Stage", "Assigned Employee");
         assertThat(rows).hasSize(2);
-        assertThat(rows.get(1)).containsExactly("Sunrise Foods", "Anita Desai", "9000011111", "anita@sunrisefoods.test",
+        assertThat(rows.get(1)).containsExactly("1", "Sunrise Foods", "Anita Desai", "9000011111", "anita@sunrisefoods.test",
                 "Inverter 5kVA x3", "Lithium 48V x1", newClosing, "IN PROGRESS", "Report Admin");
     }
 
@@ -659,7 +659,7 @@ class OpportunityReportingApiTest {
 
         List<List<String>> rows = csv(all);
         Set<String> titles = new HashSet<>();
-        rows.subList(1, rows.size()).forEach(r -> titles.add(r.get(0)));
+        rows.subList(1, rows.size()).forEach(r -> titles.add(r.get(1)));
         assertThat(rows).hasSize(106);
         assertThat(titles).hasSize(105).allMatch(t -> t.startsWith("A-") && !t.startsWith("A-WON"));
 
@@ -674,7 +674,7 @@ class OpportunityReportingApiTest {
                 .andExpect(header().string("X-Export-Row-Count", "103"))
                 .andReturn();
 
-        List<String> remaining = csv(minus).stream().skip(1).map(r -> r.get(0)).toList();
+        List<String> remaining = csv(minus).stream().skip(1).map(r -> r.get(1)).toList();
         assertThat(remaining).hasSize(103).doesNotContain("A-001", "A-103");
 
         // The line items / next follow-up for 105 rows are loaded in a few
@@ -699,6 +699,13 @@ class OpportunityReportingApiTest {
         mockMvc.perform(get("/api/opportunities/export").header("Authorization", adminToken)
                         .param("assignedEmployeeId", staffA.getId().toString()).param("format", "csv"))
                 .andExpect(header().string("X-Export-Row-Count", "108"));
+
+        // Other funnels' exports are not re-indexed: no S. No. column.
+        MvcResult other = mockMvc.perform(get("/api/opportunities/export").header("Authorization", adminToken)
+                        .param("assignedEmployeeId", staffA.getId().toString())
+                        .param("columns", "title").param("format", "csv"))
+                .andReturn();
+        assertThat(csv(other).get(0)).containsExactly("Opportunity Title");
     }
 
     @Test
