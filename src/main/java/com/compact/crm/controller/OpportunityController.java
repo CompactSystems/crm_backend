@@ -152,12 +152,9 @@ public class OpportunityController {
         return opportunityService.getOpportunityById(id);
     }
 
-    // Editing an Opportunity (including the company name, which is written to
-    // its Lead) is ADMIN only. Enforced here, not just hidden in the UI:
-    // 401 without a token, 403 for any other role. Viewing, listing and
-    // converting stay governed by their own OPPORTUNITY_* permissions.
+    // Role/scope checks live in the service (OPPORTUNITY_MANAGE); changing the
+    // organisation name is additionally ADMIN only, enforced there.
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
     public Opportunity updateOpportunity(
             @PathVariable Long id,
             @RequestBody OpportunityRequest request) {

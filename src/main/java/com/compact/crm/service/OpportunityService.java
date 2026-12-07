@@ -1075,6 +1075,16 @@ public class OpportunityService {
 
         Opportunity opportunity = getAuthorizedOpportunity(id, OPPORTUNITY_MANAGE);
 
+        // Only ADMIN may change the organisation name (stored on the Lead).
+        // Omitted, blank or unchanged values are fine; anything else is
+        // refused (403) before anything is written.
+        String requestedCompany = trimToNull(request.getCompanyName());
+        String currentCompany = opportunity.getLead() == null ? null : trimToNull(opportunity.getLead().getCompanyName());
+
+        if (requestedCompany != null && !requestedCompany.equals(currentCompany) && !currentUserService.isAdmin()) {
+            throw new AccessDeniedException("Only an Admin can change the Customer Organisation Name.");
+        }
+
         // Existing stage must be used as-is - an edit never creates a stage
         // (stage configuration is Admin-only).
         SalesStage salesStage = resolveStage(request.getSalesStage());

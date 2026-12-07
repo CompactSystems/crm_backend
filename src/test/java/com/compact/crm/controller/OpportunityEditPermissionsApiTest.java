@@ -46,17 +46,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Editing an Opportunity (PUT /api/opportunities/{id}) is ADMIN only,
- * enforced server-side. EMPLOYEE and MANAGER are given every OPPORTUNITY_*
- * permission at scope ALL here, so only the role check can be what stops
- * them. A refused request must change neither the Opportunity nor the
- * company name stored on its Lead. Viewing, listing and converting are
- * deliberately unaffected.
+ * Editing an Opportunity (PUT /api/opportunities/{id}) is open to anyone with
+ * OPPORTUNITY_MANAGE, but only ADMIN may change the organisation name (the
+ * Lead's company name), enforced server-side. A refused request must change
+ * neither the Opportunity nor the Lead's company name.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class OpportunityEditAdminOnlyApiTest {
+class OpportunityEditPermissionsApiTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
@@ -192,7 +190,7 @@ class OpportunityEditAdminOnlyApiTest {
     }
 
     @Test
-    void employee_andManager_getForbidden_andNothingChanges() throws Exception {
+    void employee_andManager_cannotChangeCompanyName_andNothingChanges() throws Exception {
 
         Opportunity o = convert("Acme Untouched");
         Long leadId = o.getLead().getId();
@@ -210,6 +208,51 @@ class OpportunityEditAdminOnlyApiTest {
         assertThat(reloaded.getTitle()).isEqualTo("Original deal");
         assertThat(reloaded.getContactPerson()).isNotEqualTo("Hacker");
         assertThat(leadRepository.findById(leadId).orElseThrow().getCompanyName()).isEqualTo("Acme Untouched");
+    }
+
+    @Test
+    void employee_andManager_canEditOtherFields_andCompanyNameIsPreserved() throws Exception {
+
+        Opportunity o = convert("Keep Co");
+        Long leadId = o.getLead().getId();
+        int i = 0;
+
+        for (String token : new String[]{employeeToken, managerToken}) {
+
+            String title = "Edited by " + (i++ == 0 ? "employee" : "manager");
+
+            // companyName omitted
+            mockMvc.perform(put("/api/opportunities/" + o.getId())
+                            .header("Authorization", token).contentType("application/json")
+                            .content(body(title, "\"contactPerson\":\"Person " + i + "\"")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.title").value(title));
+
+            // companyName sent unchanged (what the form round-trips)
+            mockMvc.perform(put("/api/opportunities/" + o.getId())
+                            .header("Authorization", token).contentType("application/json")
+                            .content(body(title, "\"companyName\":\"Keep Co\"")))
+                    .andExpect(status().isOk());
+        }
+
+        opportunityRepository.flush();
+        assertThat(leadRepository.findById(leadId).orElseThrow().getCompanyName()).isEqualTo("Keep Co");
+    }
+
+    @Test
+    void employee_andManager_canChangeStatus() throws Exception {
+
+        for (String token : new String[]{employeeToken, managerToken}) {
+
+            Opportunity o = convert("Status Co " + token.length() + System.nanoTime());
+
+            // General update: IN PROGRESS -> LOST
+            mockMvc.perform(put("/api/opportunities/" + o.getId())
+                            .header("Authorization", token).contentType("application/json")
+                            .content("{\"title\":\"x\",\"productValue\":1000,\"salesStage\":\"LOST\","
+                                    + "\"leadValidity\":\"VALID\",\"lostReason\":\"Price\"}"))
+                    .andExpect(status().is2xxSuccessful());
+        }
     }
 
     @Test
