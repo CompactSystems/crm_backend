@@ -289,4 +289,82 @@ class OpportunityEditPermissionsApiTest {
                         .content(body("Employee conversion", null)))
                 .andExpect(status().isOk());
     }
+
+    // ---- ADMIN reassignment (PUT /api/opportunities/{id}/assigned-employee) ----
+
+    private String assignBody(Object employeeId) {
+        return "{\"employeeId\":" + employeeId + "}";
+    }
+
+    @Test
+    void admin_canReassignAnOpportunity_afterConversion_andOnlyThatLeadChanges() throws Exception {
+
+        Opportunity o = convert("Reassign Co");
+        Opportunity other = convert("Bystander Co");
+        Employee newOwner = employee("new-owner@test.com", "9310000010", roleRepository.findAll().stream()
+                .filter(r -> "EMPLOYEE".equals(r.getName())).findFirst().orElseThrow());
+
+        mockMvc.perform(put("/api/opportunities/" + o.getId() + "/assigned-employee")
+                        .header("Authorization", adminToken).contentType("application/json")
+                        .content(assignBody(newOwner.getId())))
+                .andExpect(status().isOk());
+
+        opportunityRepository.flush();
+
+        // Persisted (re-read from the repository, not the response) ...
+        assertThat(leadRepository.findById(o.getLead().getId()).orElseThrow().getAssignedEmployee().getId())
+                .isEqualTo(newOwner.getId());
+        // ... and visible on the Opportunity itself.
+        mockMvc.perform(get("/api/opportunities/" + o.getId()).header("Authorization", adminToken))
+                .andExpect(jsonPath("$.lead.assignedEmployee.id").value(newOwner.getId()));
+        // An unrelated Opportunity/Lead keeps its assignee.
+        assertThat(leadRepository.findById(other.getLead().getId()).orElseThrow().getAssignedEmployee().getId())
+                .isEqualTo(admin.getId());
+    }
+
+    @Test
+    void employee_andManager_cannotReassign_andNothingChanges() throws Exception {
+
+        Opportunity o = convert("No Reassign Co");
+
+        for (String token : new String[]{employeeToken, managerToken}) {
+            mockMvc.perform(put("/api/opportunities/" + o.getId() + "/assigned-employee")
+                            .header("Authorization", token).contentType("application/json")
+                            .content(assignBody(admin.getId() + 1)))
+                    .andExpect(status().isForbidden());
+        }
+
+        opportunityRepository.flush();
+        assertThat(leadRepository.findById(o.getLead().getId()).orElseThrow().getAssignedEmployee().getId())
+                .isEqualTo(admin.getId());
+    }
+
+    @Test
+    void reassign_rejectsUnknownMissingAndInactiveEmployees() throws Exception {
+
+        Opportunity o = convert("Invalid Target Co");
+
+        mockMvc.perform(put("/api/opportunities/" + o.getId() + "/assigned-employee")
+                        .header("Authorization", adminToken).contentType("application/json")
+                        .content(assignBody(999999999L)))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(put("/api/opportunities/" + o.getId() + "/assigned-employee")
+                        .header("Authorization", adminToken).contentType("application/json")
+                        .content("{}"))
+                .andExpect(status().is4xxClientError());
+
+        Employee inactive = employee("inactive@test.com", "9310000011", admin.getRole());
+        inactive.setIsActive(false);
+        employeeRepository.save(inactive);
+
+        mockMvc.perform(put("/api/opportunities/" + o.getId() + "/assigned-employee")
+                        .header("Authorization", adminToken).contentType("application/json")
+                        .content(assignBody(inactive.getId())))
+                .andExpect(status().isBadRequest());
+
+        opportunityRepository.flush();
+        assertThat(leadRepository.findById(o.getLead().getId()).orElseThrow().getAssignedEmployee().getId())
+                .isEqualTo(admin.getId());
+    }
 }

@@ -81,7 +81,8 @@ class OpportunityServiceTest {
                 activityLogService,
                 followUpService,
                 productRepository,
-                batteryRepository
+                batteryRepository,
+                employeeRepository
         );
 
         adminRole = Role.builder().id(1L).name("ADMIN").rank(100).build();

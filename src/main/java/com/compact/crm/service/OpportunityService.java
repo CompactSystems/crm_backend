@@ -81,6 +81,7 @@ public class OpportunityService {
     private final FollowUpService followUpService;
     private final ProductRepository productRepository;
     private final BatteryRepository batteryRepository;
+    private final com.compact.crm.repository.EmployeeRepository employeeRepository;
 
     // Still enforced on UPDATE (see updateOpportunity) - editing a WON
     // opportunity's stage away from WON while a Customer conversion already
@@ -1064,6 +1065,42 @@ public class OpportunityService {
         );
 
         decorateNextAction(List.of(opportunity));
+
+        return opportunity;
+    }
+
+    // ADMIN reassigns who handles an Opportunity. An Opportunity has no
+    // assignee of its own - its owner IS its Lead's assignedEmployee (what the
+    // list, scope checks and the Customer conversion all read) - so this
+    // changes that one field. Nothing else is touched: not the Opportunity's
+    // other fields, not an already-converted Customer (which keeps its own
+    // assignee), not existing follow-ups. Recorded in the activity log.
+    @Transactional
+    public Opportunity reassignOpportunity(Long id, Long employeeId) {
+
+        Employee actor = currentUserService.getCurrentEmployee();
+
+        if (!currentUserService.isAdmin()) {
+            throw new AccessDeniedException("Only an Admin can reassign an Opportunity.");
+        }
+
+        Opportunity opportunity = opportunityRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Opportunity not found"));
+
+        Employee employee = employeeRepository.findById(employeeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
+
+        if (!Boolean.TRUE.equals(employee.getIsActive())) {
+            throw new IllegalArgumentException("The selected employee is inactive.");
+        }
+
+        Lead lead = opportunity.getLead();
+        String before = lead.getAssignedEmployee() == null ? null : lead.getAssignedEmployee().getName();
+
+        lead.setAssignedEmployee(employee);
+        leadRepository.save(lead);
+
+        logChange(actor, opportunity, "Assigned to", "assignedEmployee", before, employee.getName());
 
         return opportunity;
     }

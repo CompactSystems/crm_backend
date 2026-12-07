@@ -162,6 +162,16 @@ public class OpportunityController {
         return opportunityService.updateOpportunity(id, request);
     }
 
+    // ADMIN only (401 without a token, 403 otherwise; re-checked in the service).
+    @PutMapping("/{id}/assigned-employee")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Opportunity reassignOpportunity(
+            @PathVariable Long id,
+            @jakarta.validation.Valid @RequestBody com.compact.crm.dto.request.AssignEmployeeRequest request) {
+
+        return opportunityService.reassignOpportunity(id, request.getEmployeeId());
+    }
+
     @DeleteMapping("/{id}")
     public void deleteOpportunity(@PathVariable Long id) {
         opportunityService.deleteOpportunity(id);
