@@ -166,7 +166,7 @@ public class ManagementSummaryService {
         long converted = count("SELECT COUNT(l) FROM Lead l" + inRange + " AND " + hasOpp, leadIds, from, to);
 
         String oppRange = " JOIN o.lead l JOIN o.salesStage s WHERE l.createdAt >= :from AND l.createdAt < :to "
-                + scope(oppIds, "l.assignedEmployee.id");
+                + scope(oppIds, "o.assignedEmployee.id");
 
         long quotation = count("SELECT COUNT(o) FROM Opportunity o" + oppRange
                 + " AND (o.subStatus = com.compact.crm.enums.OpportunitySubStatus.QUOTATION_SENT"
@@ -201,7 +201,7 @@ public class ManagementSummaryService {
     private Pipeline pipeline(List<Long> oppIds) {
 
         String base = " FROM Opportunity o JOIN o.salesStage s JOIN o.lead l WHERE " + ACTIVE
-                + scope(oppIds, "l.assignedEmployee.id");
+                + scope(oppIds, "o.assignedEmployee.id");
 
         Object[] totals = (Object[]) query("SELECT COUNT(o), COALESCE(SUM(o.productValue), 0)" + base, oppIds)
                 .getSingleResult();
@@ -223,13 +223,13 @@ public class ManagementSummaryService {
 
         String base = " FROM Opportunity o JOIN o.salesStage s JOIN o.lead l WHERE " + ACTIVE
                 + " AND o.expectedClosingDate IS NOT NULL AND o.expectedClosingDate < :today "
-                + scope(oppIds, "l.assignedEmployee.id");
+                + scope(oppIds, "o.assignedEmployee.id");
 
         Query summary = query("SELECT COUNT(o), COALESCE(SUM(o.productValue), 0)" + base, oppIds);
         summary.setParameter("today", today);
         Object[] totals = (Object[]) summary.getSingleResult();
 
-        Query list = query("SELECT o.id, o.title, l.companyName, l.assignedEmployee.name, o.expectedClosingDate, "
+        Query list = query("SELECT o.id, o.title, l.companyName, o.assignedEmployee.name, o.expectedClosingDate, "
                 + "COALESCE(o.productValue, 0)" + base + " ORDER BY o.expectedClosingDate ASC", oppIds);
         list.setParameter("today", today);
         list.setMaxResults(TOP_N);
@@ -247,7 +247,7 @@ public class ManagementSummaryService {
         String fBase = " FROM FollowUp f LEFT JOIN f.lead fl LEFT JOIN f.opportunity fo LEFT JOIN fo.lead ol "
                 + " WHERE f.status = com.compact.crm.enums.FollowUpStatus.PENDING AND f.scheduledDate < :now "
                 + (followUpIds == null ? ""
-                : " AND (fl.assignedEmployee.id IN :ids OR ol.assignedEmployee.id IN :ids) ");
+                : " AND ((fo.id IS NULL AND fl.assignedEmployee.id IN :ids) OR fo.assignedEmployee.id IN :ids) ");
 
         LocalDateTime now = BusinessClock.startOfToday();
 
@@ -281,7 +281,7 @@ public class ManagementSummaryService {
             Query q = query("SELECT COUNT(o), COALESCE(SUM(o.productValue), 0) FROM Opportunity o "
                     + "JOIN o.salesStage s JOIN o.lead l WHERE " + ACTIVE
                     + " AND o.expectedClosingDate IS NOT NULL AND o.expectedClosingDate >= :today "
-                    + " AND o.expectedClosingDate <= :until " + scope(oppIds, "l.assignedEmployee.id"), oppIds);
+                    + " AND o.expectedClosingDate <= :until " + scope(oppIds, "o.assignedEmployee.id"), oppIds);
 
             q.setParameter("today", today);
             q.setParameter("until", today.plusDays(days));
@@ -306,7 +306,7 @@ public class ManagementSummaryService {
 
         @SuppressWarnings("unchecked")
         List<Object[]> rows = query("SELECT e.name" + RESULT_COLUMNS
-                + " FROM Opportunity o JOIN o.salesStage s JOIN o.lead l JOIN l.assignedEmployee e "
+                + " FROM Opportunity o JOIN o.salesStage s JOIN o.assignedEmployee e "
                 + " WHERE s.stageType IN (com.compact.crm.enums.SalesStageType.WON, "
                 + "com.compact.crm.enums.SalesStageType.LOST) " + scope(oppIds, "e.id")
                 + " GROUP BY e.id, e.name ORDER BY 2 DESC", oppIds).getResultList();
@@ -322,7 +322,7 @@ public class ManagementSummaryService {
         List<Object[]> rows = query("SELECT COALESCE(ls.name, '(no source)')" + RESULT_COLUMNS
                 + " FROM Opportunity o JOIN o.salesStage s JOIN o.lead l LEFT JOIN l.leadSource ls "
                 + " WHERE s.stageType IN (com.compact.crm.enums.SalesStageType.WON, "
-                + "com.compact.crm.enums.SalesStageType.LOST) " + scope(oppIds, "l.assignedEmployee.id")
+                + "com.compact.crm.enums.SalesStageType.LOST) " + scope(oppIds, "o.assignedEmployee.id")
                 + " GROUP BY COALESCE(ls.name, '(no source)') ORDER BY 2 DESC", oppIds).getResultList();
 
         return rows.stream()
@@ -339,7 +339,7 @@ public class ManagementSummaryService {
         @SuppressWarnings("unchecked")
         List<String> reasons = query("SELECT o.lostReason FROM Opportunity o JOIN o.salesStage s JOIN o.lead l "
                 + "WHERE s.stageType = com.compact.crm.enums.SalesStageType.LOST "
-                + scope(oppIds, "l.assignedEmployee.id"), oppIds).getResultList();
+                + scope(oppIds, "o.assignedEmployee.id"), oppIds).getResultList();
 
         Map<String, long[]> counts = new LinkedHashMap<>();
         Map<String, String> display = new LinkedHashMap<>();
@@ -374,7 +374,7 @@ public class ManagementSummaryService {
         String base = " FROM ActivityLog a WHERE a.module = com.compact.crm.enums.ActivityModule.OPPORTUNITY "
                 + " AND a.fieldName = 'expectedClosingDate' AND a.oldValue IS NOT NULL "
                 + (oppIds == null ? ""
-                : " AND a.entityId IN (SELECT o.id FROM Opportunity o WHERE o.lead.assignedEmployee.id IN :ids) ")
+                : " AND a.entityId IN (SELECT o.id FROM Opportunity o WHERE o.assignedEmployee.id IN :ids) ")
                 + " GROUP BY a.entityId HAVING COUNT(a) >= 2 ";
 
         @SuppressWarnings("unchecked")

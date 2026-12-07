@@ -144,9 +144,11 @@ public final class FollowUpSpecifications {
             Join<FollowUp, Opportunity> oppJoin = root.join("opportunity", JoinType.LEFT);
             Join<Opportunity, Lead> oppLeadJoin = oppJoin.join("lead", JoinType.LEFT);
 
+            // a follow-up on an Opportunity belongs to the Opportunity's own
+            // assignee; one without an Opportunity to its Lead's
             return cb.or(
-                    leadJoin.get("assignedEmployee").get("id").in(employeeIds),
-                    oppLeadJoin.get("assignedEmployee").get("id").in(employeeIds)
+                    cb.and(cb.isNull(oppJoin.get("id")), leadJoin.get("assignedEmployee").get("id").in(employeeIds)),
+                    oppJoin.get("assignedEmployee").get("id").in(employeeIds)
             );
         };
     }
@@ -197,6 +199,7 @@ public final class FollowUpSpecifications {
                 oppLeadFetch.fetch("industry", JoinType.LEFT);
                 oppLeadFetch.fetch("leadSource", JoinType.LEFT);
                 oppLeadFetch.fetch("assignedEmployee", JoinType.LEFT);
+                oppFetch.fetch("assignedEmployee", JoinType.LEFT);
 
                 root.fetch("employee", JoinType.LEFT);
                 root.fetch("activityType", JoinType.LEFT);

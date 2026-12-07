@@ -97,8 +97,10 @@ class OpportunityServiceTest {
         Lead leadOfReportOfA = Lead.builder().id(10L).assignedEmployee(reportOfA).build();
         Lead leadOfManagerB = Lead.builder().id(11L).assignedEmployee(managerB).build();
 
-        opportunityOfReportOfA = Opportunity.builder().id(200L).lead(leadOfReportOfA).build();
-        opportunityOfManagerB = Opportunity.builder().id(201L).lead(leadOfManagerB).build();
+        opportunityOfReportOfA = Opportunity.builder().id(200L).lead(leadOfReportOfA)
+                .assignedEmployee(leadOfReportOfA.getAssignedEmployee()).build();
+        opportunityOfManagerB = Opportunity.builder().id(201L).lead(leadOfManagerB)
+                .assignedEmployee(leadOfManagerB.getAssignedEmployee()).build();
     }
 
     private void grant(Role role, String permissionCode, Scope scope) {

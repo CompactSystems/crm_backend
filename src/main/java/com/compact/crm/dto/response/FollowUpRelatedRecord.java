@@ -51,7 +51,9 @@ public record FollowUpRelatedRecord(
         String stage = opportunity != null && opportunity.getSalesStage() != null
                 ? opportunity.getSalesStage().getName() : null;
 
-        Employee owner = lead != null ? lead.getAssignedEmployee() : null;
+        // An Opportunity has its own assigned employee; a Lead-only follow-up uses the Lead's.
+        Employee owner = opportunity != null ? opportunity.getAssignedEmployee()
+                : lead != null ? lead.getAssignedEmployee() : null;
 
         return new FollowUpRelatedRecord(kind,
                 lead != null ? lead.getId() : null, company, contact, viaOpportunity,

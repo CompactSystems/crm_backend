@@ -223,7 +223,7 @@ public class OpportunityController {
         c.put("subStatus", TableExport.Column.text("Sub-Status",
                 o -> o.getEffectiveSubStatus() != null ? o.getEffectiveSubStatus().name() : null));
         c.put("assignedEmployee", TableExport.Column.text("Assigned Employee",
-                o -> lead(o) != null && lead(o).getAssignedEmployee() != null ? lead(o).getAssignedEmployee().getName() : null));
+                o -> o.getAssignedEmployee() != null ? o.getAssignedEmployee().getName() : null));
         c.put("industry", TableExport.Column.text("Industry",
                 o -> lead(o) != null && lead(o).getIndustry() != null ? lead(o).getIndustry().getName() : null));
         c.put("city", TableExport.Column.text("City", o -> lead(o) != null ? lead(o).getCity() : null));

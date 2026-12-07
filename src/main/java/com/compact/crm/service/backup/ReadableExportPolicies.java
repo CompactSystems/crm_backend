@@ -114,7 +114,7 @@ public final class ReadableExportPolicies {
                         "sub_status", "lost_reason", "postponed_review_date", "postponed_reason",
                         "postponed_reminder_acknowledged_for", "migrated_from_new_at", "retired_stage_type",
                         "retired_stage_name", "retired_stage_moved_at", "lead_id", "contact_person", "contact_phone",
-                        "contact_email", "created_at", "updated_at")
+                        "contact_email", "assigned_employee_id", "created_at", "updated_at")
                 // legacy (see LEGACY_COLUMNS): the stage label of older opportunities
                 .include("sales_stage")
                 .done();

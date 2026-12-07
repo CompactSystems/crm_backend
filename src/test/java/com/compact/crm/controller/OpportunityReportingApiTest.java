@@ -784,6 +784,88 @@ class OpportunityReportingApiTest {
                 .containsExactly("1|Alpha Co", "2|beta Co", "3|zeta Co");
     }
 
+    // Ownership follows the Opportunity's OWN assignee (OWN-scope staff here, so
+    // visibility really depends on it): after an Admin moves it A -> B, B can
+    // open and list it and A cannot, the Lead still belongs to A, a Customer
+    // converted afterwards goes to B, and a Customer converted earlier stays A's.
+    @Test
+    void reassignedOpportunity_isOwnedByTheNewAssignee_andCustomerConversionFollowsIt() throws Exception {
+
+        String staffAToken = "Bearer " + jwtService.generateToken(new UserPrincipal(staffA));
+
+        Opportunity moved = storedOpportunity("Moved", staffA, won, productA, batteryA);
+        Opportunity convertedBefore = storedOpportunity("Before", staffA, won, productA, batteryA);
+        Opportunity unrelated = storedOpportunity("Unrelated", staffA, inProgress, productA, batteryA);
+        for (Opportunity o : List.of(moved, convertedBefore)) {
+            o.getLead().setEmail("cust" + o.getId() + "@t.test");
+            leadRepository.save(o.getLead());
+        }
+        flushAndClear();
+
+        String convertBody = "{\"gstNumber\":\"27ABCDE1234F1Z5\",\"billingAddress\":\"Addr\",\"shippingAddress\":\"Addr\","
+                + "\"products\":[{\"productId\":" + productA.getId() + ",\"quantity\":1}]}";
+
+        // converted BEFORE the reassignment: owned by A
+        mockMvc.perform(post("/api/customers/convert/" + convertedBefore.getId())
+                        .header("Authorization", adminToken).contentType("application/json").content(convertBody))
+                .andExpect(status().isOk());
+
+        // A sees their own; B does not
+        mockMvc.perform(get("/api/opportunities/" + moved.getId()).header("Authorization", staffAToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/opportunities/" + moved.getId()).header("Authorization", staffBToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/opportunities/" + moved.getId() + "/assigned-employee")
+                        .header("Authorization", adminToken).contentType("application/json")
+                        .content("{\"employeeId\":" + staffB.getId() + "}"))
+                .andExpect(status().isOk());
+        flushAndClear();
+
+        // now B owns it and A does not - single GET and the list
+        mockMvc.perform(get("/api/opportunities/" + moved.getId()).header("Authorization", staffBToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/opportunities/" + moved.getId()).header("Authorization", staffAToken))
+                .andExpect(status().isForbidden());
+
+        List<Long> bSees = ids(mockMvc.perform(get("/api/opportunities?size=100").header("Authorization", staffBToken))
+                .andReturn());
+        List<Long> aSees = ids(mockMvc.perform(get("/api/opportunities?size=100").header("Authorization", staffAToken))
+                .andReturn());
+        assertThat(bSees).containsExactly(moved.getId());
+        assertThat(aSees).containsExactlyInAnyOrder(convertedBefore.getId(), unrelated.getId());
+
+        // the Lead still belongs to A
+        assertThat(leadRepository.findById(moved.getLead().getId()).orElseThrow().getAssignedEmployee().getId())
+                .isEqualTo(staffA.getId());
+
+        // converted AFTER: the Customer takes the Opportunity's current owner (B), not the Lead's (A)
+        mockMvc.perform(post("/api/customers/convert/" + moved.getId())
+                        .header("Authorization", adminToken).contentType("application/json").content(convertBody))
+                .andExpect(status().isOk());
+        flushAndClear();
+
+        assertThat(customerRepository.findByOpportunity(opportunityRepository.findById(moved.getId()).orElseThrow())
+                .orElseThrow().getAssignedEmployee().getId()).isEqualTo(staffB.getId());
+
+        // the earlier Customer was not silently reassigned
+        assertThat(customerRepository.findByOpportunity(opportunityRepository.findById(convertedBefore.getId()).orElseThrow())
+                .orElseThrow().getAssignedEmployee().getId()).isEqualTo(staffA.getId());
+
+        // and the unrelated Opportunity is untouched
+        assertThat(opportunityRepository.findById(unrelated.getId()).orElseThrow().getAssignedEmployee().getId())
+                .isEqualTo(staffA.getId());
+    }
+
+    private List<Long> ids(MvcResult result) throws Exception {
+
+        List<Long> ids = new ArrayList<>();
+        new com.fasterxml.jackson.databind.ObjectMapper().readTree(result.getResponse().getContentAsString())
+                .get("content").forEach(n -> ids.add(n.get("id").asLong()));
+
+        return ids;
+    }
+
     private List<List<String>> xlsx(MvcResult result) throws Exception {
 
         List<List<String>> rows = new ArrayList<>();

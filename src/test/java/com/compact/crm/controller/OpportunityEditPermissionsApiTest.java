@@ -297,12 +297,15 @@ class OpportunityEditPermissionsApiTest {
     }
 
     @Test
-    void admin_canReassignAnOpportunity_afterConversion_andOnlyThatLeadChanges() throws Exception {
+    void conversion_copiesTheLeadsAssignee_andAdminReassignsOnlyTheOpportunity() throws Exception {
 
         Opportunity o = convert("Reassign Co");
         Opportunity other = convert("Bystander Co");
         Employee newOwner = employee("new-owner@test.com", "9310000010", roleRepository.findAll().stream()
                 .filter(r -> "EMPLOYEE".equals(r.getName())).findFirst().orElseThrow());
+
+        // Initially the Opportunity inherits the Lead's assignee.
+        assertThat(o.getAssignedEmployee().getId()).isEqualTo(admin.getId());
 
         mockMvc.perform(put("/api/opportunities/" + o.getId() + "/assigned-employee")
                         .header("Authorization", adminToken).contentType("application/json")
@@ -311,15 +314,70 @@ class OpportunityEditPermissionsApiTest {
 
         opportunityRepository.flush();
 
-        // Persisted (re-read from the repository, not the response) ...
-        assertThat(leadRepository.findById(o.getLead().getId()).orElseThrow().getAssignedEmployee().getId())
+        // Persisted on the Opportunity (re-read, not the response) ...
+        assertThat(opportunityRepository.findById(o.getId()).orElseThrow().getAssignedEmployee().getId())
                 .isEqualTo(newOwner.getId());
-        // ... and visible on the Opportunity itself.
         mockMvc.perform(get("/api/opportunities/" + o.getId()).header("Authorization", adminToken))
-                .andExpect(jsonPath("$.lead.assignedEmployee.id").value(newOwner.getId()));
-        // An unrelated Opportunity/Lead keeps its assignee.
-        assertThat(leadRepository.findById(other.getLead().getId()).orElseThrow().getAssignedEmployee().getId())
+                .andExpect(jsonPath("$.assignedEmployee.id").value(newOwner.getId()));
+        // ... the Lead keeps its own assignee, and unrelated records are untouched.
+        assertThat(leadRepository.findById(o.getLead().getId()).orElseThrow().getAssignedEmployee().getId())
                 .isEqualTo(admin.getId());
+        assertThat(opportunityRepository.findById(other.getId()).orElseThrow().getAssignedEmployee().getId())
+                .isEqualTo(admin.getId());
+    }
+
+    @Test
+    void admin_canReassignFromTheEditForm_alongsideOtherFields_andItIsLogged() throws Exception {
+
+        Opportunity o = convert("Edit Form Co");
+        Employee newOwner = employee("form-owner@test.com", "9310000012", roleRepository.findAll().stream()
+                .filter(r -> "EMPLOYEE".equals(r.getName())).findFirst().orElseThrow());
+
+        mockMvc.perform(put("/api/opportunities/" + o.getId())
+                        .header("Authorization", adminToken).contentType("application/json")
+                        .content(body("Renamed deal", "\"assignedEmployeeId\":" + newOwner.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Renamed deal"))
+                .andExpect(jsonPath("$.assignedEmployee.id").value(newOwner.getId()));
+
+        opportunityRepository.flush();
+        Opportunity reloaded = opportunityRepository.findById(o.getId()).orElseThrow();
+        assertThat(reloaded.getAssignedEmployee().getId()).isEqualTo(newOwner.getId());
+        assertThat(leadRepository.findById(o.getLead().getId()).orElseThrow().getAssignedEmployee().getId())
+                .isEqualTo(admin.getId());
+
+        // the same field is also omitted/unchanged-safe: omitting keeps it
+        mockMvc.perform(put("/api/opportunities/" + o.getId())
+                        .header("Authorization", adminToken).contentType("application/json")
+                        .content(body("Renamed again", null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignedEmployee.id").value(newOwner.getId()));
+    }
+
+    @Test
+    void employee_andManager_cannotReassignThroughTheEditApi() throws Exception {
+
+        Opportunity o = convert("No Edit Reassign Co");
+        Employee other = employee("someone@test.com", "9310000013", admin.getRole());
+
+        for (String token : new String[]{employeeToken, managerToken}) {
+
+            mockMvc.perform(put("/api/opportunities/" + o.getId())
+                            .header("Authorization", token).contentType("application/json")
+                            .content(body("Sneaky", "\"assignedEmployeeId\":" + other.getId())))
+                    .andExpect(status().isForbidden());
+
+            // sending the CURRENT assignee is a no-op and is allowed
+            mockMvc.perform(put("/api/opportunities/" + o.getId())
+                            .header("Authorization", token).contentType("application/json")
+                            .content(body("Legit edit", "\"assignedEmployeeId\":" + admin.getId())))
+                    .andExpect(status().isOk());
+        }
+
+        opportunityRepository.flush();
+        Opportunity reloaded = opportunityRepository.findById(o.getId()).orElseThrow();
+        assertThat(reloaded.getAssignedEmployee().getId()).isEqualTo(admin.getId());
+        assertThat(reloaded.getTitle()).isEqualTo("Legit edit");
     }
 
     @Test
@@ -335,7 +393,7 @@ class OpportunityEditPermissionsApiTest {
         }
 
         opportunityRepository.flush();
-        assertThat(leadRepository.findById(o.getLead().getId()).orElseThrow().getAssignedEmployee().getId())
+        assertThat(opportunityRepository.findById(o.getId()).orElseThrow().getAssignedEmployee().getId())
                 .isEqualTo(admin.getId());
     }
 

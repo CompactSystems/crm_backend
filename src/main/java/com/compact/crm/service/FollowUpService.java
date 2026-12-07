@@ -73,15 +73,20 @@ public class FollowUpService {
         return followUp.getRelated().label();
     }
 
-    // The employee who owns a follow-up's record: its lead's assigned employee,
-    // or (an opportunity follow-up has no lead_id) its opportunity's lead's.
+    // The employee who owns a follow-up's record: its opportunity's assigned
+    // employee, else its lead's.
     // Null when no owner can be resolved - e.g. a historical row whose links
     // are missing. AccessControlService.assertCanAccess then allows only an
     // ALL-scope role, so a broken link can never widen access, and it is never
     // a NullPointerException (500) either.
+    // An Opportunity has its own assigned employee (it may differ from its
+    // Lead's after an Admin reassigns it), so a follow-up on an Opportunity
+    // belongs to the Opportunity's owner; a Lead-only follow-up to the Lead's.
     private static Long ownerIdOf(Lead lead, Opportunity opportunity) {
-        Lead owning = lead != null ? lead : opportunity != null ? opportunity.getLead() : null;
-        return owning != null && owning.getAssignedEmployee() != null ? owning.getAssignedEmployee().getId() : null;
+        if (opportunity != null) {
+            return opportunity.getAssignedEmployee() != null ? opportunity.getAssignedEmployee().getId() : null;
+        }
+        return lead != null && lead.getAssignedEmployee() != null ? lead.getAssignedEmployee().getId() : null;
     }
 
     // A follow-up may name a lead, an opportunity, or both - but both must be

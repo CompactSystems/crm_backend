@@ -200,11 +200,11 @@ public class WhatsAppTemplateService {
             opportunity = opportunityRepository.findById(request.getRecordId())
                     .orElseThrow(() -> new ResourceNotFoundException("Record not found"));
             lead = opportunity.getLead();
-            assertMayView(employee, lead, OPPORTUNITY_VIEW);
+            assertMayView(employee, lead, opportunity, OPPORTUNITY_VIEW);
         } else {
             lead = leadRepository.findById(request.getRecordId())
                     .orElseThrow(() -> new ResourceNotFoundException("Record not found"));
-            assertMayView(employee, lead, LEAD_VIEW);
+            assertMayView(employee, lead, null, LEAD_VIEW);
         }
 
         EmailPlaceholderRenderer.Rendered rendered = WhatsAppTemplateRenderer.render(body, lead, opportunity);
@@ -217,9 +217,11 @@ public class WhatsAppTemplateService {
 
     // -------------------------------------------------------------- helpers
 
-    private void assertMayView(Employee employee, Lead lead, String permission) {
+    private void assertMayView(Employee employee, Lead lead, Opportunity opportunity, String permission) {
 
-        Long owner = lead != null && lead.getAssignedEmployee() != null ? lead.getAssignedEmployee().getId() : null;
+        Employee assignee = opportunity != null ? opportunity.getAssignedEmployee()
+                : lead != null ? lead.getAssignedEmployee() : null;
+        Long owner = assignee != null ? assignee.getId() : null;
 
         try {
             accessControlService.assertCanAccess(employee, permission, owner);

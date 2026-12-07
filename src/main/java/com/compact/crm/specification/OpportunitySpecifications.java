@@ -86,7 +86,7 @@ public final class OpportunitySpecifications {
             return null;
         }
 
-        return (root, query, cb) -> root.get("lead").get("assignedEmployee").get("id").in(ids);
+        return (root, query, cb) -> root.get("assignedEmployee").get("id").in(ids);
     }
 
     public static Specification<Opportunity> hasIndustryId(Collection<Long> industryIds) {
@@ -348,15 +348,15 @@ public final class OpportunitySpecifications {
         );
     }
 
-    // RBAC scope - Opportunity has no owner field of its own, ownership is
-    // via lead.assignedEmployee (same source getAuthorizedOpportunity uses).
+    // RBAC scope - the Opportunity's own assignedEmployee (same source
+    // getAuthorizedOpportunity uses); the Lead's assignee plays no part.
     public static Specification<Opportunity> ownerIn(List<Long> employeeIds) {
 
         if (employeeIds == null) {
             return null;
         }
 
-        return (root, query, cb) -> root.get("lead").get("assignedEmployee").get("id").in(employeeIds);
+        return (root, query, cb) -> root.get("assignedEmployee").get("id").in(employeeIds);
     }
 
     public static Specification<Opportunity> hasIds(List<Long> ids) {
@@ -384,7 +384,7 @@ public final class OpportunitySpecifications {
     // Opportunity is returned to the frontend whole (controller.
     // OpportunityController), and its lead - EAGER by default, same as
     // salesStage - is serialized in full too (pages/Opportunities.jsx reads
-    // lead.companyName / lead.assignedEmployee.name). Left un-fetched, a
+    // lead.companyName / assignedEmployee.name). Left un-fetched, a
     // Criteria/Specification list query hits the DB separately per row for
     // salesStage, lead, lead.industry, lead.leadSource AND
     // lead.assignedEmployee - up to 250 extra queries for a 50-row page.
@@ -401,6 +401,7 @@ public final class OpportunitySpecifications {
                 leadFetch.fetch("industry", JoinType.LEFT);
                 leadFetch.fetch("leadSource", JoinType.LEFT);
                 leadFetch.fetch("assignedEmployee", JoinType.LEFT);
+                root.fetch("assignedEmployee", JoinType.LEFT);
             }
 
             return cb.conjunction();

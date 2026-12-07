@@ -77,10 +77,11 @@ public interface OpportunityRepository extends JpaRepository<Opportunity, Long>,
         LEFT JOIN FETCH l.industry
         LEFT JOIN FETCH l.leadSource
         LEFT JOIN FETCH l.assignedEmployee
+        LEFT JOIN FETCH o.assignedEmployee
         LEFT JOIN FETCH l.leadProducts lp
         LEFT JOIN FETCH lp.product
         WHERE o.createdAt BETWEEN :from AND :to
-        AND (:employee IS NULL OR l.assignedEmployee = :employee)
+        AND (:employee IS NULL OR o.assignedEmployee = :employee)
         AND (:leadSourceId IS NULL OR l.leadSource.id = :leadSourceId)
         AND (:industryId IS NULL OR l.industry.id = :industryId)
         AND (:salesStageId IS NULL OR o.salesStage.id = :salesStageId)
@@ -113,7 +114,7 @@ public interface OpportunityRepository extends JpaRepository<Opportunity, Long>,
         LEFT JOIN FETCH l.leadBatteries lb
         LEFT JOIN FETCH lb.battery
         WHERE o.createdAt BETWEEN :from AND :to
-        AND (:employee IS NULL OR l.assignedEmployee = :employee)
+        AND (:employee IS NULL OR o.assignedEmployee = :employee)
         AND (:leadSourceId IS NULL OR l.leadSource.id = :leadSourceId)
         AND (:industryId IS NULL OR l.industry.id = :industryId)
         AND (:salesStageId IS NULL OR o.salesStage.id = :salesStageId)
@@ -150,7 +151,7 @@ public interface OpportunityRepository extends JpaRepository<Opportunity, Long>,
     @Query("""
         SELECT o.salesStage.name, o.salesStage.stageType, o.subStatus, COUNT(o)
         FROM Opportunity o
-        WHERE o.lead.assignedEmployee.id IN :employeeIds
+        WHERE o.assignedEmployee.id IN :employeeIds
         GROUP BY o.salesStage.name, o.salesStage.stageType, o.subStatus
     """)
     List<Object[]> countGroupedBySalesStageForEmployees(@Param("employeeIds") List<Long> employeeIds);

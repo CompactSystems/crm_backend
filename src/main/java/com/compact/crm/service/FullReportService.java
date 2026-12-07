@@ -344,7 +344,7 @@ public class FullReportService {
     private FullReportOpportunityRow toOpportunityRow(Opportunity opportunity) {
 
         Lead lead = opportunity.getLead();
-        Employee emp = lead != null ? lead.getAssignedEmployee() : null;
+        Employee emp = opportunity.getAssignedEmployee();
 
         return FullReportOpportunityRow.builder()
                 .opportunityId(opportunity.getId())

@@ -100,7 +100,7 @@ public class OpportunityService {
             "createdDate", "createdAt",
             "updatedDate", "updatedAt",
             "stage", "salesStage.name",
-            "assignedEmployee", "lead.assignedEmployee.name",
+            "assignedEmployee", "assignedEmployee.name",
             "company", "lead.companyName",
             "contactPerson", "contactPerson"
     );
@@ -156,6 +156,8 @@ public class OpportunityService {
                 .productValue(requireValue(request.getProductValue()))
                 .leadValidity(request.getLeadValidity())
                 .lead(lead)
+                // starts with the Lead's assignee; the Opportunity owns it from here
+                .assignedEmployee(lead.getAssignedEmployee())
                 .build();
 
         copyDetailsFromLead(opportunity, lead);
@@ -587,7 +589,7 @@ public class OpportunityService {
             String title, String value, String validity, String stage, String subStatus,
             String closingDate, String lostReason, String reviewDate, String ackFor, String postponedReason,
             String companyName, String contactPerson, String contactPhone, String contactEmail,
-            String products, String batteries) {
+            String products, String batteries, String assignedTo) {
 
         static Tracked of(Opportunity o) {
 
@@ -609,7 +611,8 @@ public class OpportunityService {
                     o.getContactPhone(),
                     o.getContactEmail(),
                     trimToNull(describeProducts(o)),
-                    trimToNull(describeBatteries(o))
+                    trimToNull(describeBatteries(o)),
+                    o.getAssignedEmployee() == null ? null : o.getAssignedEmployee().getName()
             );
         }
     }
@@ -645,6 +648,7 @@ public class OpportunityService {
                 before.contactEmail(), after.contactEmail());
         written += logChange(actor, opportunity, "Products", "products", before.products(), after.products());
         written += logChange(actor, opportunity, "Batteries", "batteries", before.batteries(), after.batteries());
+        written += logChange(actor, opportunity, "Assigned to", "assignedEmployee", before.assignedTo(), after.assignedTo());
 
         return written;
     }
@@ -885,7 +889,7 @@ public class OpportunityService {
 
         FollowUpRequest request = new FollowUpRequest();
         request.setOpportunityId(opportunity.getId());
-        request.setEmployeeId(opportunity.getLead().getAssignedEmployee().getId());
+        request.setEmployeeId(opportunity.getAssignedEmployee().getId());
         request.setActivityTypeId(input.activityTypeId());
         request.setStatus(FollowUpStatus.PENDING);
         request.setScheduledDate(input.scheduledFor());
@@ -1011,7 +1015,7 @@ public class OpportunityService {
             try {
 
                 accessControlService.assertCanAccess(
-                        currentEmployee, OPPORTUNITY_DELETE, opportunity.getLead().getAssignedEmployee().getId());
+                        currentEmployee, OPPORTUNITY_DELETE, opportunity.getAssignedEmployee().getId());
 
                 cascadeDeleteOpportunity(opportunity, currentEmployee);
                 succeeded.add(id);
@@ -1069,12 +1073,9 @@ public class OpportunityService {
         return opportunity;
     }
 
-    // ADMIN reassigns who handles an Opportunity. An Opportunity has no
-    // assignee of its own - its owner IS its Lead's assignedEmployee (what the
-    // list, scope checks and the Customer conversion all read) - so this
-    // changes that one field. Nothing else is touched: not the Opportunity's
-    // other fields, not an already-converted Customer (which keeps its own
-    // assignee), not existing follow-ups. Recorded in the activity log.
+    // ADMIN reassigns who handles an Opportunity. The Opportunity has its own
+    // assignedEmployee; the Lead, an existing Customer and existing follow-ups
+    // are not touched. Logged as "Assigned to" in the activity log.
     @Transactional
     public Opportunity reassignOpportunity(Long id, Long employeeId) {
 
@@ -1087,22 +1088,53 @@ public class OpportunityService {
         Opportunity opportunity = opportunityRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Opportunity not found"));
 
-        Employee employee = employeeRepository.findById(employeeId)
+        Employee employee = resolveReassignment(opportunity, employeeId, true);
+
+        if (employee != null) {
+
+            String before = opportunity.getAssignedEmployee() == null ? null : opportunity.getAssignedEmployee().getName();
+
+            opportunity.setAssignedEmployee(employee);
+            opportunityRepository.save(opportunity);
+
+            logChange(actor, opportunity, "Assigned to", "assignedEmployee", before, employee.getName());
+        }
+
+        return opportunity;
+    }
+
+    // The employee to reassign to, or null when nothing changes (not sent, or
+    // the same employee). Anything else needs an Admin (403 before any write),
+    // an existing employee (404) and an active one (400).
+    private Employee resolveReassignment(Opportunity opportunity, Long requestedId, boolean required) {
+
+        if (requestedId == null) {
+
+            if (required) {
+                throw new IllegalArgumentException("Employee is required.");
+            }
+
+            return null;
+        }
+
+        Long currentId = opportunity.getAssignedEmployee() == null ? null : opportunity.getAssignedEmployee().getId();
+
+        if (requestedId.equals(currentId)) {
+            return null;
+        }
+
+        if (!currentUserService.isAdmin()) {
+            throw new AccessDeniedException("Only an Admin can change the assigned employee.");
+        }
+
+        Employee employee = employeeRepository.findById(requestedId)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
 
         if (!Boolean.TRUE.equals(employee.getIsActive())) {
             throw new IllegalArgumentException("The selected employee is inactive.");
         }
 
-        Lead lead = opportunity.getLead();
-        String before = lead.getAssignedEmployee() == null ? null : lead.getAssignedEmployee().getName();
-
-        lead.setAssignedEmployee(employee);
-        leadRepository.save(lead);
-
-        logChange(actor, opportunity, "Assigned to", "assignedEmployee", before, employee.getName());
-
-        return opportunity;
+        return employee;
     }
 
     // Transactional: validation failures roll everything back, and a next-action
@@ -1121,6 +1153,9 @@ public class OpportunityService {
         if (requestedCompany != null && !requestedCompany.equals(currentCompany) && !currentUserService.isAdmin()) {
             throw new AccessDeniedException("Only an Admin can change the Customer Organisation Name.");
         }
+
+        // Assigned employee: ADMIN only, validated before anything is written.
+        Employee newAssignee = resolveReassignment(opportunity, request.getAssignedEmployeeId(), false);
 
         // Existing stage must be used as-is - an edit never creates a stage
         // (stage configuration is Admin-only).
@@ -1164,6 +1199,10 @@ public class OpportunityService {
         applyWorkflowRules(opportunity, request, salesStage, false);
 
         applyDetailsEdit(opportunity, details);
+
+        if (newAssignee != null) {
+            opportunity.setAssignedEmployee(newAssignee);
+        }
 
         opportunity.setTitle(request.getTitle());
         opportunity.setProductValue(value);
@@ -1450,7 +1489,7 @@ public class OpportunityService {
         accessControlService.assertCanAccess(
                 currentEmployee,
                 permissionCode,
-                opportunity.getLead().getAssignedEmployee().getId()
+                opportunity.getAssignedEmployee().getId()
         );
 
         return opportunity;

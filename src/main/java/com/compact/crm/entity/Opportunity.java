@@ -94,6 +94,13 @@ public class Opportunity {
     @JoinColumn(name = "lead_id")
     private Lead lead;
 
+    // The employee who handles this Opportunity. Copied from the Lead's
+    // assignee when the Opportunity is created (see onCreate), then owned
+    // here: only an Admin changes it, and the Lead is never touched.
+    @ManyToOne
+    @JoinColumn(name = "assigned_employee_id")
+    private Employee assignedEmployee;
+
     // The Opportunity's own contact details and product/battery line items.
     // Copied from the Lead on conversion (and backfilled for older
     // Opportunities by migration V14), then edited on the Opportunity only -
@@ -175,6 +182,9 @@ public class Opportunity {
 
     @PrePersist
     protected void onCreate() {
+        if (assignedEmployee == null && lead != null) {
+            assignedEmployee = lead.getAssignedEmployee();
+        }
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
     }

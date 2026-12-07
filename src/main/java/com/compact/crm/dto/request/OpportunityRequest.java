@@ -75,6 +75,10 @@ public class OpportunityRequest {
     // cannot be cleared.
     private String companyName;
 
+    // ADMIN only. null = keep the current assignee; a different employee id
+    // reassigns the Opportunity (the Lead's assignee is never changed).
+    private Long assignedEmployeeId;
+
     private String contactPerson;
 
     private String contactPhone;

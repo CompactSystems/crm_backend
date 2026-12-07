@@ -62,7 +62,7 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long>, JpaSp
         LEFT JOIN f.activityType at
         WHERE f.status = com.compact.crm.enums.FollowUpStatus.PENDING
         AND f.scheduledDate >= :from
-        AND (l.assignedEmployee.id IN :employeeIds OR ol.assignedEmployee.id IN :employeeIds)
+        AND ((o.id IS NULL AND l.assignedEmployee.id IN :employeeIds) OR o.assignedEmployee.id IN :employeeIds)
         ORDER BY f.scheduledDate ASC
     """)
     List<UpcomingFollowUpResponse> findUpcomingForEmployees(

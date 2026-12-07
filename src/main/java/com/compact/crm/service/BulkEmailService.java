@@ -756,7 +756,7 @@ public class BulkEmailService {
 
             // Missing and forbidden are deliberately indistinguishable, and
             // nothing about the record is revealed.
-            if (lead == null || !mayEmail(employee, target, lead)) {
+            if (lead == null || !mayEmail(employee, target, lead, opportunity)) {
                 ev.exclude("NOT_AVAILABLE", "This record was not found or you do not have access to it.");
                 evals.add(ev);
                 continue;
@@ -869,9 +869,12 @@ public class BulkEmailService {
         return evals;
     }
 
-    private boolean mayEmail(Employee employee, BulkEmailTarget target, Lead lead) {
+    private boolean mayEmail(Employee employee, BulkEmailTarget target, Lead lead, Opportunity opportunity) {
 
-        Long owner = lead.getAssignedEmployee() != null ? lead.getAssignedEmployee().getId() : null;
+        // An Opportunity target is owned by the Opportunity's own assignee.
+        Employee assignee = target == BulkEmailTarget.OPPORTUNITY && opportunity != null
+                ? opportunity.getAssignedEmployee() : lead.getAssignedEmployee();
+        Long owner = assignee != null ? assignee.getId() : null;
 
         try {
 
