@@ -889,7 +889,10 @@ public class OpportunityService {
 
         FollowUpRequest request = new FollowUpRequest();
         request.setOpportunityId(opportunity.getId());
-        request.setEmployeeId(opportunity.getAssignedEmployee().getId());
+        // an Opportunity left without an owner (legacy data / owner row removed) is followed up by the actor
+        request.setEmployeeId(opportunity.getAssignedEmployee() != null
+                ? opportunity.getAssignedEmployee().getId()
+                : currentUserService.getCurrentEmployee().getId());
         request.setActivityTypeId(input.activityTypeId());
         request.setStatus(FollowUpStatus.PENDING);
         request.setScheduledDate(input.scheduledFor());
@@ -1015,7 +1018,7 @@ public class OpportunityService {
             try {
 
                 accessControlService.assertCanAccess(
-                        currentEmployee, OPPORTUNITY_DELETE, opportunity.getAssignedEmployee().getId());
+                        currentEmployee, OPPORTUNITY_DELETE, opportunity.getAssignedEmployee() == null ? null : opportunity.getAssignedEmployee().getId());
 
                 cascadeDeleteOpportunity(opportunity, currentEmployee);
                 succeeded.add(id);
@@ -1489,7 +1492,7 @@ public class OpportunityService {
         accessControlService.assertCanAccess(
                 currentEmployee,
                 permissionCode,
-                opportunity.getAssignedEmployee().getId()
+                opportunity.getAssignedEmployee() == null ? null : opportunity.getAssignedEmployee().getId()
         );
 
         return opportunity;

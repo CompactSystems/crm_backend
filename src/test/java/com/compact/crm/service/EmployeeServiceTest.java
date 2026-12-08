@@ -54,6 +54,7 @@ class EmployeeServiceTest {
     @Mock private LeadRepository leadRepository;
     @Mock private CustomerRepository customerRepository;
     @Mock private FollowUpRepository followUpRepository;
+    @Mock private com.compact.crm.repository.OpportunityRepository opportunityRepository;
     @Mock private ActivityLogService activityLogService;
 
     private EmployeeService employeeService;
@@ -78,6 +79,7 @@ class EmployeeServiceTest {
                 leadRepository,
                 customerRepository,
                 followUpRepository,
+                opportunityRepository,
                 activityLogService
         );
 
@@ -582,6 +584,23 @@ class EmployeeServiceTest {
         assertThatThrownBy(() -> employeeService.deleteEmployee(2L))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("assigned Leads");
+    }
+
+    @Test
+    void deletingEmployee_withAssignedOpportunities_isRejectedWithClearMessage() {
+
+        grant(adminRole, EMPLOYEE_MANAGE, Scope.ALL);
+        when(currentUserService.getCurrentEmployee()).thenReturn(admin);
+        when(employeeRepository.findById(2L)).thenReturn(Optional.of(plainEmployee));
+        when(employeeRepository.findByManagerId(2L)).thenReturn(List.of());
+        when(leadRepository.existsByAssignedEmployeeId(2L)).thenReturn(false);
+        when(opportunityRepository.existsByAssignedEmployeeId(2L)).thenReturn(true);
+
+        assertThatThrownBy(() -> employeeService.deleteEmployee(2L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("assigned Opportunities");
+
+        org.mockito.Mockito.verify(employeeRepository, org.mockito.Mockito.never()).delete(any());
     }
 
     @Test

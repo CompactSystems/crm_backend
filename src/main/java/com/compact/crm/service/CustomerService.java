@@ -125,7 +125,7 @@ public class CustomerService {
         accessControlService.assertCanAccess(
                 currentEmployee,
                 OPPORTUNITY_MANAGE,
-                opportunity.getAssignedEmployee().getId()
+                opportunity.getAssignedEmployee() == null ? null : opportunity.getAssignedEmployee().getId()
         );
 
         // WON is identified by its stable stage type, so renaming the WON
@@ -198,7 +198,7 @@ public class CustomerService {
         accessControlService.assertCanAccess(
                 currentEmployee,
                 OPPORTUNITY_VIEW,
-                opportunity.getAssignedEmployee().getId()
+                opportunity.getAssignedEmployee() == null ? null : opportunity.getAssignedEmployee().getId()
         );
 
         return customerRepository.findByOpportunity(opportunity)
@@ -388,7 +388,7 @@ public class CustomerService {
             accessControlService.assertCanAccess(
                     currentEmployee,
                     OPPORTUNITY_MANAGE,
-                    opportunity.getAssignedEmployee().getId()
+                    opportunity.getAssignedEmployee() == null ? null : opportunity.getAssignedEmployee().getId()
             );
 
             customer.setAssignedEmployee(employee);

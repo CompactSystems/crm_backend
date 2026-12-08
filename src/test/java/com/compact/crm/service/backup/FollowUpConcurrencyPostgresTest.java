@@ -100,7 +100,9 @@ class FollowUpConcurrencyPostgresTest {
     @Autowired private EmployeeRepository employeeRepository;
 
     private Employee admin;
-    private long seq = 9000;
+    // static: JUnit builds a new instance per test method but the database is shared by
+    // the whole class, so an instance counter would reissue 9001.. and collide on leads_pkey.
+    private static long seq = 9000;
 
     @BeforeEach
     void data() {
@@ -127,8 +129,8 @@ class FollowUpConcurrencyPostgresTest {
 
         jdbc.update("INSERT INTO leads (id, company_name, contact_person, phone, assigned_employee_id) "
                 + "VALUES (?, ?, 'P', ?, 9801)", n, "PG Race Co " + n, "98" + (10000000L + n));
-        jdbc.update("INSERT INTO opportunities (id, title, product_value, sales_stage_id, lead_id) "
-                + "VALUES (?, ?, 1, ?, ?)", n, "PG Race " + n, stage, n);
+        jdbc.update("INSERT INTO opportunities (id, title, product_value, sales_stage_id, lead_id, assigned_employee_id) "
+                + "VALUES (?, ?, 1, ?, ?, 9801)", n, "PG Race " + n, stage, n);
 
         return n;
     }

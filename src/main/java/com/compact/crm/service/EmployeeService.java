@@ -10,6 +10,7 @@ import com.compact.crm.repository.CustomerRepository;
 import com.compact.crm.repository.EmployeeRepository;
 import com.compact.crm.repository.FollowUpRepository;
 import com.compact.crm.repository.LeadRepository;
+import com.compact.crm.repository.OpportunityRepository;
 import com.compact.crm.repository.RoleRepository;
 import com.compact.crm.security.AccessControlService;
 import com.compact.crm.security.CurrentUserService;
@@ -36,6 +37,7 @@ public class EmployeeService {
     private final LeadRepository leadRepository;
     private final CustomerRepository customerRepository;
     private final FollowUpRepository followUpRepository;
+    private final OpportunityRepository opportunityRepository;
     private final ActivityLogService activityLogService;
 
     public Employee createEmployee(EmployeeRequest request) {
@@ -272,6 +274,13 @@ public class EmployeeService {
             throw new IllegalArgumentException(
                     "Cannot delete this employee because they have assigned Leads. " +
                     "Reassign their Leads first."
+            );
+        }
+
+        if (opportunityRepository.existsByAssignedEmployeeId(employee.getId())) {
+            throw new IllegalArgumentException(
+                    "Cannot delete this employee because they have assigned Opportunities. " +
+                    "Reassign their Opportunities first."
             );
         }
 

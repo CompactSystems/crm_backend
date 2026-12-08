@@ -22,6 +22,8 @@ import java.util.Optional;
 // hand-written boolean-flag @Query methods that used to live here.
 public interface OpportunityRepository extends JpaRepository<Opportunity, Long>, JpaSpecificationExecutor<Opportunity> {
 
+    boolean existsByAssignedEmployeeId(Long employeeId);
+
     // Row lock on one opportunity, taken by FollowUpService.createFollowUp so two
     // simultaneous identical submissions are serialised and the second one sees
     // the first one's follow-up (see its duplicate check).
