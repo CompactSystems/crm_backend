@@ -1076,20 +1076,19 @@ public class OpportunityService {
         return opportunity;
     }
 
-    // ADMIN reassigns who handles an Opportunity. The Opportunity has its own
-    // assignedEmployee; the Lead, an existing Customer and existing follow-ups
-    // are not touched. Logged as "Assigned to" in the activity log.
+    // Reassigns who handles an Opportunity: ADMIN to any active employee,
+    // MANAGER to themselves or a direct report (and only for an Opportunity
+    // already in their team). The Opportunity has its own assignedEmployee; the
+    // Lead, an existing Customer and existing follow-ups are not touched.
+    // Logged as "Assigned to" in the activity log.
     @Transactional
     public Opportunity reassignOpportunity(Long id, Long employeeId) {
 
         Employee actor = currentUserService.getCurrentEmployee();
 
-        if (!currentUserService.isAdmin()) {
-            throw new AccessDeniedException("Only an Admin can reassign an Opportunity.");
-        }
-
-        Opportunity opportunity = opportunityRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Opportunity not found"));
+        // Scope check on the Opportunity itself (403 for an EMPLOYEE, or for a
+        // Manager whose team does not own it); the target is checked below.
+        Opportunity opportunity = getAuthorizedOpportunity(id, OPPORTUNITY_MANAGE);
 
         Employee employee = resolveReassignment(opportunity, employeeId, true);
 
@@ -1107,7 +1106,8 @@ public class OpportunityService {
     }
 
     // The employee to reassign to, or null when nothing changes (not sent, or
-    // the same employee). Anything else needs an Admin (403 before any write),
+    // the same employee). Anything else needs an OPPORTUNITY_MANAGE scope that
+    // covers the target - ADMIN anyone, MANAGER own team (403 before any write) -
     // an existing employee (404) and an active one (400).
     private Employee resolveReassignment(Opportunity opportunity, Long requestedId, boolean required) {
 
@@ -1126,8 +1126,10 @@ public class OpportunityService {
             return null;
         }
 
-        if (!currentUserService.isAdmin()) {
-            throw new AccessDeniedException("Only an Admin can change the assigned employee.");
+        if (!accessControlService.canAssignTo(
+                currentUserService.getCurrentEmployee(), OPPORTUNITY_MANAGE, requestedId)) {
+            throw new AccessDeniedException(
+                    "You can only assign Opportunities to yourself or employees in your own team.");
         }
 
         Employee employee = employeeRepository.findById(requestedId)
@@ -1157,7 +1159,7 @@ public class OpportunityService {
             throw new AccessDeniedException("Only an Admin can change the Customer Organisation Name.");
         }
 
-        // Assigned employee: ADMIN only, validated before anything is written.
+        // Assigned employee: ADMIN anyone, MANAGER own team; validated before anything is written.
         Employee newAssignee = resolveReassignment(opportunity, request.getAssignedEmployeeId(), false);
 
         // Existing stage must be used as-is - an edit never creates a stage

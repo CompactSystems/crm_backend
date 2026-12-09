@@ -120,6 +120,17 @@ public class LeadService {
         Employee employee = employeeRepository.findById(request.getAssignedEmployeeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
 
+        // Initial assignment follows the caller's LEAD_MANAGE scope - the same
+        // rule the Add Lead form already applies (the creator is preselected):
+        // ADMIN (ALL) may pick anyone, MANAGER (TEAM) themselves or a direct
+        // report, EMPLOYEE (OWN) only themselves. Enforced here so a direct
+        // API call cannot create a Lead owned by someone outside the caller's
+        // scope. Prospect conversion also lands here.
+        accessControlService.assertCanAccess(
+                currentUserService.getCurrentEmployee(), LEAD_MANAGE, employee.getId());
+
+        requireActiveAssignee(employee);
+
         // Validated before anything is built: a lead is created as NEW, VALID
         // or INVALID (never one of the older legacy statuses), and an INVALID
         // lead needs a reason.
@@ -600,6 +611,12 @@ public class LeadService {
 
         Lead lead = getAuthorizedLead(id, LEAD_MANAGE);
 
+        // Reassignment is validated before anything is written: an unchanged
+        // (or omitted) assignee is a no-op, anything else must be a target the
+        // caller's LEAD_MANAGE scope allows (ADMIN anyone, MANAGER only their
+        // own team) - otherwise 403, never a silent ignore.
+        Employee newAssignee = resolveLeadReassignment(lead, request.getAssignedEmployeeId());
+
         LeadStatus previousStatus = lead.getLeadStatus();
         String previousRemarks = lead.getFinalRemarks();
         String previousInvalidReason = lead.getInvalidReason();
@@ -667,17 +684,12 @@ public class LeadService {
                         .orElseThrow(() -> new ResourceNotFoundException("Lead Source not found"))
         );
 
-        // Reassignment is its own check: ADMIN (ALL scope) may reassign to
-        // anyone, MANAGER (TEAM scope) only to someone within their own
-        // team, EMPLOYEE (OWN scope, or no grant) may not reassign at all.
         Employee currentEmployee = currentUserService.getCurrentEmployee();
 
-        if (accessControlService.canAssignTo(currentEmployee, LEAD_MANAGE, request.getAssignedEmployeeId())) {
-
-            Employee employee = employeeRepository.findById(request.getAssignedEmployeeId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
-
-            lead.setAssignedEmployee(employee);
+        // Only the Lead's own owner changes; its Opportunity, Customer and
+        // follow-ups keep their own assignments.
+        if (newAssignee != null) {
+            lead.setAssignedEmployee(newAssignee);
         }
 
         applyBatteries(lead, request.getBatteries());
@@ -962,6 +974,45 @@ public class LeadService {
                 followUpCount,
                 hasCustomer
         );
+    }
+
+    // The employee to reassign the Lead to, or null when nothing changes (not
+    // sent, or the current owner). A real change needs canAssignTo (403
+    // otherwise), an existing employee (404) and an active one (400).
+    private Employee resolveLeadReassignment(Lead lead, Long requestedId) {
+
+        if (requestedId == null) {
+            return null;
+        }
+
+        Long currentId = lead.getAssignedEmployee() == null ? null : lead.getAssignedEmployee().getId();
+
+        if (requestedId.equals(currentId)) {
+            return null;
+        }
+
+        Employee actor = currentUserService.getCurrentEmployee();
+
+        if (!accessControlService.canAssignTo(actor, LEAD_MANAGE, requestedId)) {
+            throw new AccessDeniedException(
+                    "You can only assign Leads to employees within your own team.");
+        }
+
+        Employee employee = employeeRepository.findById(requestedId)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
+
+        requireActiveAssignee(employee);
+
+        return employee;
+    }
+
+    // A deactivated employee cannot log in, so a Lead given to one would be
+    // stranded. Only an explicit isActive=false is refused.
+    private static void requireActiveAssignee(Employee employee) {
+
+        if (Boolean.FALSE.equals(employee.getIsActive())) {
+            throw new IllegalArgumentException("The selected employee is inactive.");
+        }
     }
 
     private Lead getAuthorizedLead(Long id, String permissionCode) {

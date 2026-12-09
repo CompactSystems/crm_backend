@@ -46,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 /**
@@ -215,18 +216,17 @@ class LeadServiceTest {
         when(currentUserService.getCurrentEmployee()).thenReturn(managerA);
         when(employeeRepository.findByManagerId(managerA.getId())).thenReturn(List.of(reportOfA));
         when(leadRepository.findById(100L)).thenReturn(Optional.of(leadOfReportOfA));
-        stubLeadUpdateLookups();
-        when(leadRepository.save(any(Lead.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // Attempt to reassign to reportOfB, who is outside managerA's team.
         LeadRequest request = validLeadRequest(reportOfB.getId());
 
-        Lead updated = leadService.updateLead(100L, request);
+        // Rejected outright (403) before anything is written - no longer a
+        // silent skip - and the lead keeps its original owner.
+        assertThatThrownBy(() -> leadService.updateLead(100L, request))
+                .isInstanceOf(AccessDeniedException.class);
 
-        // Reassignment is silently skipped (not applied), same as today's
-        // "only ADMIN can reassign" behavior for anyone lacking the grant -
-        // the lead keeps its original owner rather than the request's.
-        assertThat(updated.getAssignedEmployee()).isEqualTo(reportOfA);
+        verify(leadRepository, never()).save(any(Lead.class));
+        assertThat(leadOfReportOfA.getAssignedEmployee()).isEqualTo(reportOfA);
     }
 
     // ---------- EMPLOYEE ----------
@@ -440,6 +440,7 @@ class LeadServiceTest {
     @Test
     void createLead_logsLeadCreate() {
 
+        grant(employeeRole, LEAD_MANAGE, Scope.OWN);
         when(currentUserService.getCurrentEmployee()).thenReturn(reportOfA);
         when(employeeRepository.findById(reportOfA.getId())).thenReturn(Optional.of(reportOfA));
         stubLeadUpdateLookups();

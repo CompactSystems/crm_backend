@@ -162,9 +162,10 @@ public class OpportunityController {
         return opportunityService.updateOpportunity(id, request);
     }
 
-    // ADMIN only (401 without a token, 403 otherwise; re-checked in the service).
+    // ADMIN or MANAGER (401 without a token, 403 otherwise). The service enforces
+    // the real scope: a Manager only within their own team.
     @PutMapping("/{id}/assigned-employee")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
     public Opportunity reassignOpportunity(
             @PathVariable Long id,
             @jakarta.validation.Valid @RequestBody com.compact.crm.dto.request.AssignEmployeeRequest request) {

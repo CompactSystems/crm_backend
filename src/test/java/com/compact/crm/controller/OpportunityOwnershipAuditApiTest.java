@@ -339,13 +339,19 @@ class OpportunityOwnershipAuditApiTest {
         Opportunity o = convert("Matrix Co", a);
         String leadExtra = "\"companyName\":\"Hacked Co\",\"assignedEmployeeId\":" + b.getId();
 
-        // non-admins: any different assignee is refused on BOTH endpoints, with nothing changed
-        for (String t : new String[]{aT, managerT, bT, cT}) {
+        // employees: any different assignee is refused on BOTH endpoints, with nothing changed
+        for (String t : new String[]{aT, bT, cT}) {
             assertThat(status("PUT", "/api/opportunities/" + o.getId() + "/assigned-employee", t,
                     "{\"employeeId\":" + b.getId() + "}")).isIn(403);
             assertThat(status("PUT", "/api/opportunities/" + o.getId(), t,
                     body("Sneaky", "\"assignedEmployeeId\":" + b.getId()))).isIn(403);
         }
+
+        // the Manager may assign within their team, but not to an employee outside it
+        assertThat(status("PUT", "/api/opportunities/" + o.getId() + "/assigned-employee", managerT,
+                "{\"employeeId\":" + c.getId() + "}")).isEqualTo(403);
+        assertThat(status("PUT", "/api/opportunities/" + o.getId(), managerT,
+                body("Sneaky", "\"assignedEmployeeId\":" + c.getId()))).isEqualTo(403);
         Opportunity r = reload(o);
         assertThat(r.getAssignedEmployee().getId()).isEqualTo(a.getId());
         assertThat(r.getTitle()).isEqualTo("Deal Matrix Co");

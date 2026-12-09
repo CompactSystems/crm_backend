@@ -580,12 +580,13 @@ class LeadWorkflowIntegrationTest {
 
         authenticateAs(manager);
 
-        LeadRequest edit = request("History", LeadStatus.INVALID, otherEmployee);
+        // the owner is unchanged (reassigning outside the team is now refused
+        // with a 403 - see ManagerTeamLeadAssignmentApiTest)
+        LeadRequest edit = request("History", LeadStatus.INVALID, employee);
         edit.setPhone(lead.getPhone());
         edit.setInvalidReason("Duplicate of an existing customer");
         edit.setContactDeadline(BusinessClock.today().plusDays(7));
 
-        // the manager may not reassign outside the team: ownership stays
         leadService.updateLead(lead.getId(), edit);
 
         List<ActivityLog> history = leadHistory(lead.getId());

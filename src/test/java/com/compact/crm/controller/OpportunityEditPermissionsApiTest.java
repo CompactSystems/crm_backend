@@ -355,7 +355,13 @@ class OpportunityEditPermissionsApiTest {
     }
 
     @Test
-    void employee_andManager_cannotReassignThroughTheEditApi() throws Exception {
+    void employee_andOutOfTeamManager_cannotReassignThroughTheEditApi() throws Exception {
+
+        // The seeded scopes: EMPLOYEE is OWN, MANAGER is TEAM (this fixture
+        // otherwise grants ALL to every role). The Opportunity belongs to the
+        // Admin, so it is outside both callers' scope. In-team Manager
+        // assignment is covered by ManagerTeamLeadAssignmentApiTest.
+        useSeededOpportunityScopes();
 
         Opportunity o = convert("No Edit Reassign Co");
         Employee other = employee("someone@test.com", "9310000013", admin.getRole());
@@ -366,22 +372,34 @@ class OpportunityEditPermissionsApiTest {
                             .header("Authorization", token).contentType("application/json")
                             .content(body("Sneaky", "\"assignedEmployeeId\":" + other.getId())))
                     .andExpect(status().isForbidden());
-
-            // sending the CURRENT assignee is a no-op and is allowed
-            mockMvc.perform(put("/api/opportunities/" + o.getId())
-                            .header("Authorization", token).contentType("application/json")
-                            .content(body("Legit edit", "\"assignedEmployeeId\":" + admin.getId())))
-                    .andExpect(status().isOk());
         }
 
         opportunityRepository.flush();
         Opportunity reloaded = opportunityRepository.findById(o.getId()).orElseThrow();
         assertThat(reloaded.getAssignedEmployee().getId()).isEqualTo(admin.getId());
-        assertThat(reloaded.getTitle()).isEqualTo("Legit edit");
+        assertThat(reloaded.getTitle()).isNotEqualTo("Sneaky");
+    }
+
+    // Narrows OPPORTUNITY_MANAGE to what V2 seeds: MANAGER = TEAM, EMPLOYEE = OWN.
+    private void useSeededOpportunityScopes() {
+
+        rolePermissionRepository.findAll().stream()
+                .filter(rp -> "OPPORTUNITY_MANAGE".equals(rp.getPermission().getCode()))
+                .forEach(rp -> {
+                    String name = rp.getRole().getName();
+                    if ("MANAGER".equals(name)) {
+                        rp.setScope(Scope.TEAM);
+                    } else if ("EMPLOYEE".equals(name)) {
+                        rp.setScope(Scope.OWN);
+                    }
+                    rolePermissionRepository.save(rp);
+                });
     }
 
     @Test
-    void employee_andManager_cannotReassign_andNothingChanges() throws Exception {
+    void employee_andOutOfTeamManager_cannotReassign_andNothingChanges() throws Exception {
+
+        useSeededOpportunityScopes();
 
         Opportunity o = convert("No Reassign Co");
 
