@@ -5,6 +5,7 @@ import com.compact.crm.dto.request.WhatsAppConsentRequest;
 import com.compact.crm.dto.response.PageResponse;
 import com.compact.crm.dto.response.WhatsAppBulkConsentResult;
 import com.compact.crm.dto.response.WhatsAppConsentAuditResponse;
+import com.compact.crm.dto.response.WhatsAppConsentLookupResponse;
 import com.compact.crm.dto.response.WhatsAppConsentResponse;
 import com.compact.crm.entity.Employee;
 import com.compact.crm.entity.Lead;
@@ -19,6 +20,7 @@ import com.compact.crm.repository.WhatsAppConsentAuditRepository;
 import com.compact.crm.repository.WhatsAppConsentRepository;
 import com.compact.crm.security.AccessControlService;
 import com.compact.crm.security.CurrentUserService;
+import com.compact.crm.security.WhatsAppConsentLookupRateLimiter;
 import com.compact.crm.util.BusinessClock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,8 +37,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -44,6 +48,7 @@ import java.util.UUID;
 import static com.compact.crm.security.AccessControlService.LEAD_MANAGE;
 import static com.compact.crm.security.AccessControlService.LEAD_VIEW;
 import static com.compact.crm.security.AccessControlService.WHATSAPP_CONSENT_MANAGE;
+import static com.compact.crm.security.AccessControlService.WHATSAPP_SEND;
 
 // WhatsApp consent, keyed by NORMALIZED number (WhatsAppNumbers). ONE service
 // answers "may this number be messaged in bulk?" for preview and send, so no
@@ -82,6 +87,7 @@ public class WhatsAppConsentService {
     private final AccessControlService accessControlService;
     private final CurrentUserService currentUserService;
     private final ActivityLogService activityLogService;
+    private final WhatsAppConsentLookupRateLimiter lookupRateLimiter;
 
     @Value("${crm.whatsapp.default-country-code:91}")
     private String countryCode = "91";
@@ -115,6 +121,85 @@ public class WhatsAppConsentService {
 
     public String mask(String normalized) {
         return WhatsAppNumbers.mask(normalized, countryCode);
+    }
+
+    // ------------------------------------------------------------ lookup by number
+
+    public static final int LOOKUP_MAX_PHONES = 500;
+    private static final int LOOKUP_MAX_PHONE_LENGTH = 40;
+
+    // Read-only status of numbers the caller already has (the WhatsApp Messages
+    // page, whose spreadsheet rows need not be CRM records). Anyone who may send
+    // WhatsApp may ask - the permission's OWN/TEAM scope does not apply, since
+    // there is no record. Never lists or searches: exact numbers only.
+    @Transactional(readOnly = true)
+    public WhatsAppConsentLookupResponse lookup(List<String> phones) {
+
+        Employee employee = currentUserService.getCurrentEmployee();
+        accessControlService.requirePermission(employee, WHATSAPP_SEND);
+
+        if (phones == null || phones.isEmpty()) {
+            throw new IllegalArgumentException("Add at least one phone number.");
+        }
+
+        if (phones.size() > LOOKUP_MAX_PHONES) {
+            throw new IllegalArgumentException("At most " + LOOKUP_MAX_PHONES + " numbers can be checked at once.");
+        }
+
+        // A broken request is refused whole, never answered in part.
+        if (phones.stream().anyMatch(p -> p == null || p.isBlank() || p.length() > LOOKUP_MAX_PHONE_LENGTH)) {
+            throw new IllegalArgumentException("Every entry must be a phone number of at most "
+                    + LOOKUP_MAX_PHONE_LENGTH + " characters.");
+        }
+
+        lookupRateLimiter.checkAllowed(employee.getId(), phones.size());
+
+        // number to report -> canonical digits (null = unsupported); duplicates collapse
+        Map<String, String> requested = new LinkedHashMap<>();
+
+        for (String raw : phones) {
+
+            String input = raw.strip();
+
+            // Only the international "+..." form is looked up. Without the "+"
+            // normalize() reads 10 digits as an Indian mobile, so a foreign
+            // number could be answered with a stranger's consent.
+            String canonical = input.startsWith("+") ? normalize(input) : null;
+
+            requested.put(canonical != null ? "+" + canonical : input, canonical);
+        }
+
+        Map<String, WhatsAppConsentStatus> stored =
+                statuses(requested.values().stream().filter(Objects::nonNull).toList());
+
+        List<WhatsAppConsentLookupResponse.Result> results = new ArrayList<>();
+
+        requested.forEach((phone, canonical) -> results.add(
+                new WhatsAppConsentLookupResponse.Result(phone, lookupStatus(canonical, stored))));
+
+        // Who asked and how many - never which numbers.
+        log.info("WhatsApp consent lookup by employee {}: {} number(s)", employee.getId(), results.size());
+
+        return new WhatsAppConsentLookupResponse(results);
+    }
+
+    private static WhatsAppConsentLookupResponse.Status lookupStatus(
+            String canonical, Map<String, WhatsAppConsentStatus> stored) {
+
+        if (canonical == null) {
+            return WhatsAppConsentLookupResponse.Status.UNSUPPORTED;
+        }
+
+        WhatsAppConsentStatus status = stored.get(canonical);
+
+        if (status == null) {
+            return WhatsAppConsentLookupResponse.Status.UNKNOWN;
+        }
+
+        return switch (status) {
+            case OPTED_IN -> WhatsAppConsentLookupResponse.Status.OPTED_IN;
+            case OPTED_OUT -> WhatsAppConsentLookupResponse.Status.OPTED_OUT;
+        };
     }
 
     // ------------------------------------------------------------ lead screen

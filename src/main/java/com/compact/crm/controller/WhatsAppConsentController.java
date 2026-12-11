@@ -1,10 +1,12 @@
 package com.compact.crm.controller;
 
 import com.compact.crm.dto.request.WhatsAppBulkConsentRequest;
+import com.compact.crm.dto.request.WhatsAppConsentLookupRequest;
 import com.compact.crm.dto.request.WhatsAppConsentRequest;
 import com.compact.crm.dto.response.PageResponse;
 import com.compact.crm.dto.response.WhatsAppBulkConsentResult;
 import com.compact.crm.dto.response.WhatsAppConsentAuditResponse;
+import com.compact.crm.dto.response.WhatsAppConsentLookupResponse;
 import com.compact.crm.dto.response.WhatsAppConsentResponse;
 import com.compact.crm.service.WhatsAppConsentService;
 import jakarta.validation.Valid;
@@ -15,7 +17,9 @@ import org.springframework.web.bind.annotation.*;
 //   /api/leads/{id}/whatsapp-consent  LEAD_VIEW to read, LEAD_MANAGE (in scope)
 //                                     to record; re-opt-in after an opt-out is
 //                                     admin-only
-//   /api/whatsapp-consent/**          WHATSAPP_CONSENT_MANAGE (ADMIN only)
+//   /api/whatsapp-consent/lookup      WHATSAPP_SEND: status of exact numbers
+//                                     only (read-only, nothing else returned)
+//   other /api/whatsapp-consent/**    WHATSAPP_CONSENT_MANAGE (ADMIN only)
 @RestController
 @RequiredArgsConstructor
 public class WhatsAppConsentController {
@@ -44,6 +48,12 @@ public class WhatsAppConsentController {
     @PostMapping("/api/whatsapp-consent")
     public WhatsAppConsentResponse recordForPhone(@Valid @RequestBody WhatsAppConsentRequest request) {
         return consentService.recordForPhone(request);
+    }
+
+    // POST so the numbers travel in the body, not in a URL that gets logged.
+    @PostMapping("/api/whatsapp-consent/lookup")
+    public WhatsAppConsentLookupResponse lookup(@RequestBody WhatsAppConsentLookupRequest request) {
+        return consentService.lookup(request.getPhones());
     }
 
     @PostMapping("/api/whatsapp-consent/bulk-opt-in")

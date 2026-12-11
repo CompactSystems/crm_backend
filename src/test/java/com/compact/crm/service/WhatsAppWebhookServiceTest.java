@@ -31,7 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @DataJpaTest
 @Import({WhatsAppWebhookService.class, WhatsAppConsentService.class, ActivityLogService.class,
-        AccessControlService.class, CurrentUserService.class})
+        AccessControlService.class, CurrentUserService.class,
+        com.compact.crm.security.WhatsAppConsentLookupRateLimiter.class})
 @TestPropertySource(properties = {
         "crm.whatsapp.waha.webhook-hmac-key=test-hmac-secret",
         "crm.whatsapp.waha.session=crm"

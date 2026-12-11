@@ -53,7 +53,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataJpaTest
 @Import({WhatsAppConsentService.class, WhatsAppTemplateService.class, ActivityLogService.class,
-        AccessControlService.class, CurrentUserService.class})
+        AccessControlService.class, CurrentUserService.class,
+        com.compact.crm.security.WhatsAppConsentLookupRateLimiter.class})
 class WhatsAppConsentAndTemplateServiceTest {
 
     @Autowired private WhatsAppConsentService consent;

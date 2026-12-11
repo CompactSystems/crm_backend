@@ -72,7 +72,8 @@ import static org.mockito.Mockito.when;
  */
 @DataJpaTest
 @Import({BulkWhatsAppService.class, WhatsAppTemplateService.class, WhatsAppConsentService.class,
-        WhatsAppWebhookService.class, ActivityLogService.class, AccessControlService.class, CurrentUserService.class})
+        WhatsAppWebhookService.class, ActivityLogService.class, AccessControlService.class, CurrentUserService.class,
+        com.compact.crm.security.WhatsAppConsentLookupRateLimiter.class})
 class BulkWhatsAppServiceIntegrationTest {
 
     @MockitoBean private WhatsAppClient client;

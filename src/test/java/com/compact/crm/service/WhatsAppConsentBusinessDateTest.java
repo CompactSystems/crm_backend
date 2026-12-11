@@ -39,7 +39,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * refused as a future date.
  */
 @DataJpaTest
-@Import({WhatsAppConsentService.class, ActivityLogService.class, AccessControlService.class, CurrentUserService.class})
+@Import({WhatsAppConsentService.class, ActivityLogService.class, AccessControlService.class, CurrentUserService.class,
+        com.compact.crm.security.WhatsAppConsentLookupRateLimiter.class})
 class WhatsAppConsentBusinessDateTest {
 
     @Autowired private WhatsAppConsentService consent;
