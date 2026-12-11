@@ -120,6 +120,7 @@ Employees pick an active template and see each recipient's final text, read-only
 - Once a number has opted out, **only an admin** (`WHATSAPP_CONSENT_MANAGE`) can record a new opt-in, and only with a consent date later than the opt-out.
 - **Admin bulk import** (WhatsApp Consent page) takes a list of numbers plus one source, date and evidence for all of them. It **never** changes an opted-out number and reports per-row outcomes. A list of numbers on its own is not consent.
 - Every change is written to `whatsapp_consent_audit`.
+- The **WhatsApp Messages page** (manual click-to-chat, section 12) follows different rules: it does not require an opt-in. This section describes bulk sending only.
 - Limitation: newer WhatsApp accounts may send from a hidden `@lid` id instead of a phone number. An opt-out from such an id cannot be matched to a number automatically; it is logged, and an admin must record it manually. The keyword list (`STOP`, `UNSUBSCRIBE`) is deliberately small and may not cover every legal or language requirement.
 
 ## 6. Sending, duplicate protection and retries
@@ -189,3 +190,25 @@ The business logic only depends on `WhatsAppClient` (`sendText`, `sessionStatus`
 - **template changes:** business-initiated Cloud API messages must use Meta-approved templates with positional variables. The CRM templates would have to map to approved ones, and free text is only allowed inside the 24-hour customer-service window.
 
 Consent, batches, claims, de-duplication, audit and the UI stay as they are.
+
+## 12. WhatsApp Messages page (manual click-to-chat)
+
+A separate frontend page (`/whatsapp-messages`). It does **not** use WAHA and sends nothing. Staff upload an Excel/CSV export of **existing service customers** (for example from FieldEZ), choose a message type and map the columns. The CRM then builds one `wa.me` link per row, and a person opens each chat and presses Send in WhatsApp.
+
+- **Who:** anyone with `WHATSAPP_SEND` (ADMIN, MANAGER and EMPLOYEE, from V15). Consent administration stays admin-only (`WHATSAPP_CONSENT_MANAGE`); employees see no consent list, search, evidence or history.
+- **Spreadsheet:** read in the browser and never uploaded. Only the phone numbers go to the server, to check for opt-outs. Limits: .xlsx/.xls/.csv, 5 MB, 5,000 rows and 200 columns per worksheet, 60 MB when an .xlsx is unpacked.
+- **Message types:** Complaint Registered, Complaint Closed, AMC Reminder, Customer Feedback Survey, Custom Message. The page has an Excel/CSV Format Guide with a blank CSV for each.
+- **Opt-out check:** `POST /api/whatsapp-consent/lookup` (`WHATSAPP_SEND`, at most 500 numbers per request, 25,000 numbers per employee per 10 minutes, kept in server memory) returns one status per number:
+
+| Status | Can the chat be opened? |
+|---|---|
+| `OPTED_IN` | Yes |
+| `UNKNOWN` (no record) | **Yes**, under the existing-customer policy. It is never shown as opted in. |
+| `OPTED_OUT` | No |
+| `UNSUPPORTED` (not an Indian mobile) | No |
+| check failed, incomplete answer, or still checking | No |
+
+- **Freshness:** a check older than 5 minutes is repeated before the next chat opens.
+- **Records:** the page never creates or changes consent records.
+- **Not covered:** the CRM cannot tell whether a number really belongs to an existing customer, so the uploaded file is the control. A `STOP` reply sent to an employee's own WhatsApp is not recorded automatically; record it on the lead page or have an admin do it. Duplicate rows are flagged only when number and message both match. WhatsApp's business terms and data-protection law were not assessed.
+- **Production prerequisite:** V15 must be applied so `WHATSAPP_SEND` is granted to ADMIN (ALL), MANAGER (TEAM) and EMPLOYEE (OWN). No new migration is needed.
