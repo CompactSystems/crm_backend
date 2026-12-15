@@ -34,7 +34,7 @@ import java.util.stream.Collectors;
 import static com.compact.crm.security.AccessControlService.WHATSAPP_SEND;
 
 // AMC reminders on the WhatsApp Messages page read the AMC Opportunities - the
-// Opportunities assigned to one designated employee ("Hyd AMC Support") - from
+// Opportunities assigned to one designated employee ("hyd amc - support") - from
 // the CRM itself; there is no second copy of that data.
 //
 // This is the ONE deliberate access addition: the normal Opportunity API is
@@ -64,8 +64,8 @@ public class AmcOpportunityService {
     private final AccessControlService accessControlService;
     private final CurrentUserService currentUserService;
 
-    @Value("${crm.amc.source-employee-name:Hyd AMC Support}")
-    private String sourceName = "Hyd AMC Support";
+    @Value("${crm.amc.source-employee-name:hyd amc - support}")
+    private String sourceName = "hyd amc - support";
 
     @Value("${crm.amc.source-employee-id:}")
     private String sourceId = "";
@@ -207,8 +207,13 @@ public class AmcOpportunityService {
             return new Resolved(null, "No AMC source employee is configured.");
         }
 
+        // Employee.name is free text, so compare the way a person reads it: case,
+        // surrounding spaces and runs of spaces do not matter. Nothing else is
+        // normalised (a different dash or word is a different employee).
+        String wanted = normalizeName(name);
+
         List<Employee> matches = employeeRepository.findAll().stream()
-                .filter(e -> e.getName() != null && e.getName().strip().equalsIgnoreCase(name))
+                .filter(e -> e.getName() != null && normalizeName(e.getName()).equals(wanted))
                 .toList();
 
         if (matches.isEmpty()) {
@@ -221,6 +226,10 @@ public class AmcOpportunityService {
         }
 
         return new Resolved(matches.get(0), null);
+    }
+
+    static String normalizeName(String name) {
+        return name == null ? "" : name.strip().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
     }
 
     private AmcOpportunityListResponse unavailable(String problem, int page, int size) {
@@ -259,6 +268,22 @@ public class AmcOpportunityService {
             }
 
             any.add(cb.exists(sub));
+
+            // "98765 43210" / "+91 98765-43210" find 9876543210 however the
+            // number was typed into the CRM: compare with spaces, dashes,
+            // dots, brackets and "+" removed on both sides.
+            String digits = term.replaceAll("[\\s().+-]", "");
+
+            if (digits.length() >= 3 && digits.chars().allMatch(Character::isDigit)) {
+
+                var phone = cb.lower(root.<String>get("contactPhone"));
+
+                for (String junk : new String[]{" ", "-", ".", "(", ")", "+"}) {
+                    phone = cb.function("replace", String.class, phone, cb.literal(junk), cb.literal(""));
+                }
+
+                any.add(cb.like(phone, "%" + digits + "%"));
+            }
 
             return cb.or(any.toArray(new Predicate[0]));
         };

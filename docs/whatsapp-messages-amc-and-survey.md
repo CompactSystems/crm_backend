@@ -12,14 +12,19 @@ page, and the page never says a message was sent - only "opened".
 1. WhatsApp Messages > **AMC Reminders from CRM** (the other button, *Upload a
    spreadsheet*, is unchanged and still has its own AMC Reminder type).
 2. Search and tick the Opportunities to remind (customer, contact, phone,
-   product or Opportunity title). Each row shows what is missing, if anything.
+   product or Opportunity title; phone numbers match however they were typed). Each row shows what is missing, if anything.
 3. **Prepare messages.** The CRM is read again for exactly those Opportunities.
 4. Review: each message and recipient is previewed, can be edited, skipped or
    opened. **Opened = WhatsApp opened with the text filled in.** Press Send in
    WhatsApp yourself.
-5. *Refresh from CRM* re-reads the data (edited messages are reset). Data older
-   than 10 minutes is re-read automatically on the next Open click, which then
-   needs a second click, exactly like the opt-out check.
+5. *Refresh from CRM* re-reads the chosen Opportunities. While the page is open
+   and visible, they (and the opt-out answer) are re-read automatically once
+   they are about 8 minutes old, so Open normally works first time. Edits and
+   "opened" marks are kept for Opportunities whose data did not change; for
+   changed ones the message is rebuilt from the new data and the page says so.
+   A chat is never opened from data older than 10 minutes (a hidden tab, say):
+   that click refreshes instead and you review and click again. Nothing is
+   ever opened or sent automatically.
 
 ### Where the data comes from (no second copy)
 
@@ -41,15 +46,24 @@ deliberately removes that placeholder from the message).
 ### Which Opportunities are "AMC Opportunities"
 
 Those **assigned to the AMC source employee**, in any stage. The employee is
-found by name, default `Hyd AMC Support` (ignoring case), or by id when the id
-is configured (preferred - it survives a rename). If the name matches no
-employee, or more than one, the page says so and shows nothing; it never guesses.
+found by name, default `hyd amc - support` - compared ignoring case, leading and
+trailing spaces and repeated spaces, but nothing else (a different dash or word
+is a different employee) - or by id when the id is configured (preferred: it
+survives a rename and wins over the name). The link is
+`Opportunity.assignedEmployee` (`opportunities.assigned_employee_id`).
+
+The page distinguishes three situations:
+
+1. employee not found / name matches several / bad id - "The AMC list is not
+   available: ..." and nothing is listed (HTTP 200, `sourceAvailable=false`);
+2. employee found, nothing assigned - an empty list that names the employee;
+3. the read itself failed - an error with a Retry button.
 
 ### Configuration (backend, e.g. Render environment)
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `CRM_AMC_SOURCE_EMPLOYEE_NAME` | name of the AMC source employee | `Hyd AMC Support` |
+| `CRM_AMC_SOURCE_EMPLOYEE_NAME` | name of the AMC source employee | `hyd amc - support` |
 | `CRM_AMC_SOURCE_EMPLOYEE_ID` | the employee's id; wins over the name when set | empty |
 
 The id is the `id` shown by `GET /api/employees` (ADMIN), or in the employees
@@ -169,5 +183,5 @@ not a real form).
   customer picker for the survey.
 - Opening a chat twice opens it twice; as for spreadsheets, "opened" is
   remembered per number and text, and the CRM cannot know whether it was sent.
-- Needs a real database to try with the real *Hyd AMC Support* data; automated
+- Needs a real database to try with the real *hyd amc - support* data; automated
   tests use made-up employees and customers.

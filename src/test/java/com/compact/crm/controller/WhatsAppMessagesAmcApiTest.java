@@ -30,6 +30,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.compact.crm.service.AmcOpportunityService;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,7 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 @TestPropertySource(properties = {
-        "crm.amc.source-employee-name=Hyd AMC Support",
+        "crm.amc.source-employee-name=hyd amc - support",
         "crm.whatsapp.survey-url=https://forms.gle/ExampleOnly1"
 })
 class WhatsAppMessagesAmcApiTest {
@@ -67,6 +70,7 @@ class WhatsAppMessagesAmcApiTest {
     @Autowired private LeadRepository leadRepository;
     @Autowired private OpportunityRepository opportunityRepository;
     @Autowired private ProductRepository productRepository;
+    @Autowired private AmcOpportunityService amcService;
 
     private Employee amcSupport;
     private Employee otherOwner;
@@ -87,7 +91,7 @@ class WhatsAppMessagesAmcApiTest {
         grant(senderRole, "WHATSAPP_SEND");
         grant(senderRole, "OPPORTUNITY_VIEW"); // OWN scope: must NOT be what lets them see AMC records
 
-        amcSupport = employee("Hyd AMC Support", "amc-support@test.com", "9320000001", plainRole);
+        amcSupport = employee("hyd amc - support", "amc-support@test.com", "9320000001", plainRole);
         otherOwner = employee("Someone Else", "amc-other@test.com", "9320000002", plainRole);
         senderToken = token(employee("Sender", "amc-sender@test.com", "9320000003", senderRole));
         noSendToken = token(employee("No Send", "amc-nosend@test.com", "9320000004", plainRole));
@@ -114,7 +118,7 @@ class WhatsAppMessagesAmcApiTest {
         mockMvc.perform(get("/api/whatsapp-messages/amc-opportunities").header("Authorization", senderToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sourceAvailable").value(true))
-                .andExpect(jsonPath("$.sourceName").value("Hyd AMC Support"))
+                .andExpect(jsonPath("$.sourceName").value("hyd amc - support"))
                 .andExpect(jsonPath("$.totalElements").value(2))
                 .andExpect(jsonPath("$.content[?(@.id==" + amcOne.getId() + ")].companyName").value("Acme Pharma Pvt Ltd"))
                 .andExpect(jsonPath("$.content[?(@.id==" + amcOne.getId() + ")].contactName").value("Ravi Kumar"))
@@ -146,6 +150,20 @@ class WhatsAppMessagesAmcApiTest {
                             .header("Authorization", senderToken))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.content[0].id").value(amcOne.getId()));
+        }
+    }
+
+    @Test
+    void list_phoneSearchIgnoresSpacesAndPunctuation() throws Exception {
+
+        amcOne.setContactPhone("+91 98765-43210");
+        opportunityRepository.saveAndFlush(amcOne);
+
+        for (String term : new String[]{"98765 43210", "9876543210", "(91) 98765", "+91 98765-43"}) {
+            mockMvc.perform(get("/api/whatsapp-messages/amc-opportunities").param("search", term)
+                            .header("Authorization", senderToken))
+                    .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content[0].id").value(amcOne.getId()));
         }
     }
@@ -192,14 +210,14 @@ class WhatsAppMessagesAmcApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sourceAvailable").value(false))
                 .andExpect(jsonPath("$.sourceMessage").value(
-                        org.hamcrest.Matchers.containsString("No employee named \"Hyd AMC Support\"")))
+                        org.hamcrest.Matchers.containsString("No employee named \"hyd amc - support\"")))
                 .andExpect(jsonPath("$.content").isEmpty());
     }
 
     @Test
     void list_whenTheNameMatchesTwoEmployees_refusesToGuess() throws Exception {
 
-        employee("hyd amc support", "amc-dup@test.com", "9320000009", role("AMC_PLAIN_TEST", 9));
+        employee("  HYD   AMC - Support ", "amc-dup@test.com", "9320000009", role("AMC_PLAIN_TEST", 9));
 
         mockMvc.perform(get("/api/whatsapp-messages/amc-opportunities").header("Authorization", senderToken))
                 .andExpect(status().isOk())
@@ -207,6 +225,96 @@ class WhatsAppMessagesAmcApiTest {
                 .andExpect(jsonPath("$.sourceMessage").value(
                         org.hamcrest.Matchers.containsString("More than one employee")))
                 .andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @Test
+    void list_findsTheSourceEmployeeWhateverTheCaseAndSpacing() throws Exception {
+
+        amcSupport.setName("  HYD   AMC - Support  ");
+        employeeRepository.saveAndFlush(amcSupport);
+
+        mockMvc.perform(get("/api/whatsapp-messages/amc-opportunities").header("Authorization", senderToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceAvailable").value(true))
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    void list_doesNotMatchAnUnrelatedSimilarName() throws Exception {
+
+        amcSupport.setName("Hyd AMC Support"); // no dash: a different name
+        employeeRepository.saveAndFlush(amcSupport);
+
+        mockMvc.perform(get("/api/whatsapp-messages/amc-opportunities").header("Authorization", senderToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceAvailable").value(false))
+                .andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @Test
+    void list_sourceFoundButNothingAssigned_isAnEmptyListNotAnError() throws Exception {
+
+        amcOne.setAssignedEmployee(otherOwner);
+        amcTwo.setAssignedEmployee(otherOwner);
+        opportunityRepository.saveAllAndFlush(java.util.List.of(amcOne, amcTwo));
+
+        mockMvc.perform(get("/api/whatsapp-messages/amc-opportunities").header("Authorization", senderToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceAvailable").value(true))
+                .andExpect(jsonPath("$.sourceName").value("hyd amc - support"))
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @Test
+    void list_explicitEmployeeId_overridesTheName() throws Exception {
+
+        Object target = AopTestUtils.getUltimateTargetObject(amcService);
+        String before = (String) ReflectionTestUtils.getField(target, "sourceId");
+
+        try {
+            // the name still matches amcSupport, but the id points at someone else
+            ReflectionTestUtils.setField(target, "sourceId", String.valueOf(otherOwner.getId()));
+
+            mockMvc.perform(get("/api/whatsapp-messages/amc-opportunities").header("Authorization", senderToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.sourceAvailable").value(true))
+                    .andExpect(jsonPath("$.sourceName").value("Someone Else"))
+                    .andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.content[0].id").value(notAmc.getId()));
+
+            ReflectionTestUtils.setField(target, "sourceId", "999999");
+
+            mockMvc.perform(get("/api/whatsapp-messages/amc-opportunities").header("Authorization", senderToken))
+                    .andExpect(jsonPath("$.sourceAvailable").value(false))
+                    .andExpect(jsonPath("$.sourceMessage").value(
+                            org.hamcrest.Matchers.containsString("id does not exist")));
+
+            ReflectionTestUtils.setField(target, "sourceId", "abc");
+
+            mockMvc.perform(get("/api/whatsapp-messages/amc-opportunities").header("Authorization", senderToken))
+                    .andExpect(jsonPath("$.sourceAvailable").value(false))
+                    .andExpect(jsonPath("$.sourceMessage").value(
+                            org.hamcrest.Matchers.containsString("not a number")));
+        } finally {
+            ReflectionTestUtils.setField(target, "sourceId", before);
+        }
+    }
+
+    @Test
+    void list_pagesLargeResults() throws Exception {
+
+        for (int i = 0; i < 30; i++) {
+            opportunity(amcSupport, "Bulk AMC " + i, "Bulk Co " + i, "Bulk Person", "9876500" + (100 + i),
+                    null, null);
+        }
+
+        mockMvc.perform(get("/api/whatsapp-messages/amc-opportunities").param("size", "10").param("page", "2")
+                        .header("Authorization", senderToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(10))
+                .andExpect(jsonPath("$.totalElements").value(32))
+                .andExpect(jsonPath("$.totalPages").value(4));
     }
 
     // ------------------------------------------------------------ lookup
@@ -256,7 +364,7 @@ class WhatsAppMessagesAmcApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.surveyUrl").value("https://forms.gle/ExampleOnly1"))
                 .andExpect(jsonPath("$.surveyUrlProblem").doesNotExist())
-                .andExpect(jsonPath("$.amcSourceName").value("Hyd AMC Support"));
+                .andExpect(jsonPath("$.amcSourceName").value("hyd amc - support"));
 
         mockMvc.perform(get("/api/whatsapp-messages/config").header("Authorization", noSendToken))
                 .andExpect(status().isForbidden());
