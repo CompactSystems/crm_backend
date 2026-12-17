@@ -52,6 +52,68 @@ public final class FollowUpSpecifications {
         };
     }
 
+    // The WhatsApp Messages "Follow-up Reminders" search: contact, company, phone,
+    // opportunity title, activity type and the follow-up's remarks. LIKE wildcards
+    // typed by the user are escaped. A number typed as "98765 43210" or
+    // "+91 98765-43210" finds 9876543210 however it was stored: spaces, dashes,
+    // dots, brackets and "+" are removed on both sides before comparing.
+    public static Specification<FollowUp> reminderSearch(String search) {
+
+        if (search == null || search.isBlank()) {
+            return null;
+        }
+
+        String term = search.strip().toLowerCase();
+        String like = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        String digits = term.replaceAll("[\\s().+-]", "");
+        // a leading 91 / 0 country or trunk prefix must not stop a match on the stored 10 digits
+        String local = digits.length() > 10 && digits.startsWith("91") ? digits.substring(2) : digits;
+
+        return (root, query, cb) -> {
+
+            Join<FollowUp, Lead> leadJoin = root.join("lead", JoinType.LEFT);
+            Join<FollowUp, Opportunity> oppJoin = root.join("opportunity", JoinType.LEFT);
+            Join<Opportunity, Lead> oppLeadJoin = oppJoin.join("lead", JoinType.LEFT);
+
+            List<jakarta.persistence.criteria.Predicate> any = new java.util.ArrayList<>();
+
+            for (jakarta.persistence.criteria.Expression<String> path : List.of(
+                    cb.coalesce(root.<String>get("remarks"), ""),
+                    cb.coalesce(root.get("activityType").<String>get("name"), ""),
+                    cb.coalesce(leadJoin.<String>get("companyName"), ""),
+                    cb.coalesce(oppLeadJoin.<String>get("companyName"), ""),
+                    cb.coalesce(leadJoin.<String>get("contactPerson"), ""),
+                    cb.coalesce(oppLeadJoin.<String>get("contactPerson"), ""),
+                    cb.coalesce(oppJoin.<String>get("contactPerson"), ""),
+                    cb.coalesce(oppJoin.<String>get("title"), ""))) {
+                any.add(cb.like(cb.lower(path), like, '\\'));
+            }
+
+            if (digits.length() >= 3 && digits.chars().allMatch(Character::isDigit)) {
+
+                for (jakarta.persistence.criteria.Expression<String> phone : List.of(
+                        cb.coalesce(oppJoin.<String>get("contactPhone"), ""),
+                        cb.coalesce(leadJoin.<String>get("phone"), ""),
+                        cb.coalesce(oppLeadJoin.<String>get("phone"), ""))) {
+
+                    jakarta.persistence.criteria.Expression<String> plain = phone;
+
+                    for (String junk : new String[]{" ", "-", ".", "(", ")", "+"}) {
+                        plain = cb.function("replace", String.class, plain, cb.literal(junk), cb.literal(""));
+                    }
+
+                    any.add(cb.like(plain, "%" + digits + "%"));
+
+                    if (!local.equals(digits)) {
+                        any.add(cb.like(plain, "%" + local + "%"));
+                    }
+                }
+            }
+
+            return cb.or(any.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+    }
+
     // Multi-value filters: ANY of the selected values (OR within one
     // filter); different filters are AND-ed. Null / empty = no restriction.
     public static Specification<FollowUp> hasStatus(Collection<FollowUpStatus> statuses) {

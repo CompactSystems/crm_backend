@@ -197,6 +197,7 @@ A separate frontend page (`/whatsapp-messages`). It does **not** use WAHA and se
 
 - **Who:** anyone with `WHATSAPP_SEND` (ADMIN, MANAGER and EMPLOYEE, from V15). Consent administration stays admin-only (`WHATSAPP_CONSENT_MANAGE`); employees see no consent list, search, evidence or history.
 - **Spreadsheet:** read in the browser and never uploaded. Only the phone numbers go to the server, to check for opt-outs. Limits: .xlsx/.xls/.csv, 5 MB, 5,000 rows and 200 columns per worksheet, 60 MB when an .xlsx is unpacked.
+- **CRM sources:** besides a spreadsheet, the page has *AMC Reminders from CRM* and *Follow-up Reminders from CRM* tabs; see `whatsapp-messages-amc-and-survey.md` (sections 1 and 3). The follow-up tab shows only follow-ups inside the narrower of the caller's `FOLLOWUP_VIEW` and `WHATSAPP_SEND` scopes, pending ones only, and runs the same opt-out check.
 - **Message types:** Complaint Registered, Complaint Closed, AMC Reminder, Customer Feedback Survey, Custom Message. The page has an Excel/CSV Format Guide with a blank CSV for each.
 - **Opt-out check:** `POST /api/whatsapp-consent/lookup` (`WHATSAPP_SEND`, at most 500 numbers per request, 25,000 numbers per employee per 10 minutes, kept in server memory) returns one status per number:
 

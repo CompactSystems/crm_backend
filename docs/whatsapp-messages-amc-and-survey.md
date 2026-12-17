@@ -1,6 +1,6 @@
-# WhatsApp Messages: AMC reminders from the CRM, and the feedback survey link
+# WhatsApp Messages: AMC reminders, follow-up reminders from the CRM, and the feedback survey link
 
-Both features live on the **WhatsApp Messages** page (manual Click to Chat: the
+These features live on the **WhatsApp Messages** page (manual Click to Chat: the
 browser opens `wa.me` with the message filled in and the employee presses Send
 in WhatsApp). Nothing is sent by the CRM or by a WhatsApp provider from this
 page, and the page never says a message was sent - only "opened".
@@ -169,6 +169,117 @@ questions).
 **No form has been created yet**, and no responder URL exists in this
 repository or its tests (tests use `https://forms.gle/ExampleOnly1`, which is
 not a real form).
+
+## 3. Follow-up reminders from the CRM
+
+The page has three tabs: *Upload a spreadsheet*, *AMC Reminders from CRM* and
+**Follow-up Reminders from CRM**. The third one reminds people the CRM already
+has a follow-up for (for example a customer who was sent a brochure and has not
+replied) without any Excel file. As everywhere on this page the browser opens
+`wa.me` with the text filled in; **nothing is sent by the CRM** and the page only
+ever says "opened".
+
+### How an employee uses it
+
+1. WhatsApp Messages > **Follow-up Reminders from CRM**. The list is the
+   Follow-ups page's data: **every follow-up you may see, all statuses**, most
+   recent first, each with its real status. Narrow it with the **status** filter
+   (*All statuses* by default, or Pending / Completed / Missed / Cancelled) and
+   the **Due from / to** dates (inclusive days, DD/MM/YYYY); *Clear filters*
+   goes back to everything. Filters only change what is shown, never the CRM.
+   Only **pending** follow-ups with a phone number can be ticked; the others
+   show why they cannot.
+2. Search customer, contact, phone, follow-up (Opportunity title, activity type)
+   or your notes; search and filters combine. A number matches however it was typed (`98765 43210`,
+   `+91 98765-43210`). The list is paged (25 a page) and shows the real total.
+   Tick rows, or *Select all shown* (the rows on the current page). At most 200
+   follow-ups can be prepared at once.
+3. **Prepare messages** re-reads exactly those follow-ups from the CRM, then each
+   message and recipient is shown for review (the *Next* card and the table).
+   Edit, skip or open each one. Opening is one chat per click; press Send in
+   WhatsApp yourself.
+4. Refresh, staleness, "opened" marks and edits work exactly as for AMC (section
+   1, step 5): re-read at about 8 minutes while the page is visible, never opened
+   from data older than 10 minutes, edits kept only for follow-ups whose data did
+   not change, nothing opened or sent by a refresh.
+
+### Where the data comes from (no second copy)
+
+| Reminder field | CRM field |
+|---|---|
+| Customer / company | `Lead.companyName` (the follow-up's own lead, else its Opportunity's lead) |
+| Mobile number | `Opportunity.contactPhone`; when the Opportunity has none (or the follow-up is on a Lead only), `Lead.phone` |
+| Contact name `{{greeting}}` | paired with the number: the Opportunity's `contactPerson` when its phone is used, otherwise the Lead's `contactPerson` |
+| Due | `FollowUp.scheduledDate` |
+| Status | `FollowUp.status` |
+| Follow-up | Opportunity title, else activity type |
+| Your notes (shown, **never sent**) | `FollowUp.remarks` |
+
+### How the message is made
+
+The CRM has no customer-facing follow-up text: `FollowUp.remarks` is the
+employee's own note ("send revised quote"), often not fit for a customer. So it
+is shown in the list for context but **never copied into a message**, and the
+Opportunity title (an internal label) is not used either. The message is this
+editable template (Follow-up Reminder):
+
+    {{greeting}}, I hope you're doing well.
+
+    I'm following up on our previous interaction with Compact Systems. Please let us know if you have any questions or need any further information.
+
+    Thank you.
+
+- `{{greeting}}` is `Hello <contact name>`, or just `Hello` when the CRM has no name.
+- Nothing else is stated: no brochure, call, quote, date or product interest.
+  Review the wording before opening; every message can be edited, and the
+  template can be changed for the session.
+
+### Who may see which follow-ups (backend rules)
+
+`GET /api/whatsapp-messages/followups` (`search`, `status`, `dueFrom`, `dueTo`,
+`page`, `size`; no `status` = all) and `POST /api/whatsapp-messages/followups/lookup`
+are read-only and **add no access**:
+
+- the caller needs both `WHATSAPP_SEND` and `FOLLOWUP_VIEW` (403 otherwise);
+- they see follow-ups inside the **narrower** of the two scopes (OWN / TEAM / ALL),
+  resolved like the Follow-ups page (`AccessControlService.resolveExportEmployeeIds`).
+  A follow-up belongs to its Opportunity's assignee, or its Lead's. So an
+  EMPLOYEE sees their own, a MANAGER their team's, and nobody gets anything the
+  Follow-ups page would hide;
+- a lookup id that is deleted or out of scope comes back in `missingIds`
+  without saying which;
+- only the small `FollowUpReminderResponse` is returned (no entities);
+- search, `status` and the due dates are all applied *on top of* the scope, so
+  they cannot widen it; an unknown status or a bad date is a 400.
+
+### Which follow-ups may be messaged
+
+- Only **PENDING** follow-ups. COMPLETED, MISSED and CANCELLED are listed with
+  their status but are ineligible (the server sets `eligible=false` and the
+  reason): they are finished or abandoned work, so a "following up" message could
+  be wrong or unwelcome. A follow-up completed after it was selected is blocked
+  on the next read. Preparing or opening a message never changes a follow-up.
+- A follow-up with no phone number is ineligible; a number that is not a valid
+  Indian mobile (or `+country` number) is blocked with the same rule as a spreadsheet.
+- **Opt-outs:** the existing opt-out lookup runs on every number (section 12 of
+  BULK_WHATSAPP.md). Opted-out, unsupported and unchecked numbers cannot be opened.
+- Several follow-ups for one contact are **not merged**: each is its own row with
+  its Opportunity and due date. A warning appears when listed or selected
+  follow-ups share a number, and identical messages to one number are flagged.
+
+### Tests
+
+- Backend: `WhatsAppMessagesFollowUpApiTest`
+- Frontend: `WhatsAppMessagesFollowUps.test.jsx`
+
+### Limitations
+
+- Eligibility is PENDING only. If the business wants reminders for MISSED
+  follow-ups (a customer who was never contacted), that is a small change in
+  `FollowUpReminderService.toResponse`; completed and cancelled ones should stay blocked.
+- Search and scope were tested on H2 (the test database); the phone-normalising
+  `replace()` search and the scope queries have not been run against the live
+  PostgreSQL data.
 
 ## Tests
 
