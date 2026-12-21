@@ -401,11 +401,14 @@ class WhatsAppMessagesAmcApiTest {
                 .companyName(company).contactPerson("Lead contact").phone("1112223334")
                 .city("Hyderabad").state("TS").industry(industry).leadSource(leadSource)
                 .leadStatus(LeadStatus.VALID).leadValidity(LeadValidity.VALID)
-                .amcFromDate(amcFrom).amcToDate(amcTo).assignedEmployee(owner).build());
+                .amcFromDate(amcFrom == null ? null : amcFrom.minusYears(5))
+                .amcToDate(amcTo == null ? null : amcTo.minusYears(5)).assignedEmployee(owner).build());
 
         Opportunity o = Opportunity.builder()
                 .title(title).lead(lead).assignedEmployee(owner)
-                .contactPerson(contact).contactPhone(phone).build();
+                .contactPerson(contact).contactPhone(phone)
+                // reminders read the Opportunity's own dates; the Lead's differ on purpose
+                .amcFromDate(amcFrom).amcToDate(amcTo).build();
 
         for (Product p : products) {
             o.getOpportunityProducts().add(OpportunityProduct.builder().opportunity(o).product(p).quantity(1).build());

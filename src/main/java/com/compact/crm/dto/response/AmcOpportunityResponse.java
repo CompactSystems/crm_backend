@@ -11,7 +11,7 @@ import java.util.List;
 //   contactName / contactPhone / contactEmail  the Opportunity's own contact
 //                details (Opportunity.contactPerson / contactPhone / contactEmail)
 //   companyName  Lead.companyName
-//   amcFrom / amcTo  Lead.amcFromDate / amcToDate (calendar dates, yyyy-mm-dd)
+//   amcFrom / amcTo  Opportunity.amcFromDate / amcToDate (calendar dates, yyyy-mm-dd)
 //   products     names of the Opportunity's products (batteries are not included)
 public record AmcOpportunityResponse(
         Long id,

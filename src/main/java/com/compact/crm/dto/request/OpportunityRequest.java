@@ -1,6 +1,7 @@
 package com.compact.crm.dto.request;
 
 import com.compact.crm.enums.LeadValidity;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.compact.crm.enums.OpportunitySubStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -84,6 +85,30 @@ public class OpportunityRequest {
     private String contactPhone;
 
     private String contactEmail;
+
+    // Optional AMC validity period - calendar dates, ISO yyyy-MM-dd. The
+    // setters record whether the JSON carried the key, so an edit can tell
+    // "key absent" (older client: keep the stored date) from "key sent as
+    // null/empty" (the user cleared the date). Same contract as LeadRequest.
+    private LocalDate amcFromDate;
+
+    private LocalDate amcToDate;
+
+    @JsonIgnore
+    private transient boolean amcFromDateProvided;
+
+    @JsonIgnore
+    private transient boolean amcToDateProvided;
+
+    public void setAmcFromDate(LocalDate amcFromDate) {
+        this.amcFromDate = amcFromDate;
+        this.amcFromDateProvided = true;
+    }
+
+    public void setAmcToDate(LocalDate amcToDate) {
+        this.amcToDate = amcToDate;
+        this.amcToDateProvided = true;
+    }
 
     @Valid
     private List<LeadProductRequest> products;

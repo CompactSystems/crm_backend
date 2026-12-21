@@ -162,6 +162,19 @@ public class OpportunityService {
 
         copyDetailsFromLead(opportunity, lead);
 
+        // The conversion form shows the Lead's AMC dates and may correct them
+        // for the Opportunity. A key the client did not send keeps the Lead's
+        // copy; the Lead itself is never changed here.
+        if (request.isAmcFromDateProvided()) {
+            opportunity.setAmcFromDate(request.getAmcFromDate());
+        }
+
+        if (request.isAmcToDateProvided()) {
+            opportunity.setAmcToDate(request.getAmcToDate());
+        }
+
+        LeadService.requireValidAmcPeriod(opportunity.getAmcFromDate(), opportunity.getAmcToDate());
+
         applyWorkflowRules(opportunity, request, salesStage, true);
 
         // An active or postponed opportunity needs a qualifying pending
@@ -309,6 +322,8 @@ public class OpportunityService {
         opportunity.setContactPerson(lead.getContactPerson());
         opportunity.setContactPhone(lead.getPhone());
         opportunity.setContactEmail(lead.getEmail());
+        opportunity.setAmcFromDate(lead.getAmcFromDate());
+        opportunity.setAmcToDate(lead.getAmcToDate());
 
         for (LeadProduct lp : lead.getLeadProducts()) {
 
@@ -331,6 +346,7 @@ public class OpportunityService {
     // anything on the entity is touched. A null field means "not sent - keep".
     private record DetailsEdit(
             String companyName, String contactPerson, String contactPhone, String contactEmail,
+            java.time.LocalDate amcFromDate, java.time.LocalDate amcToDate,
             List<OpportunityProduct> products, List<OpportunityBattery> batteries) {
     }
 
@@ -348,6 +364,14 @@ public class OpportunityService {
 
         String email = editedText(request.getContactEmail(), opportunity.getContactEmail(),
                 null, EMAIL_PATTERN, "Please enter a valid Contact Email.");
+
+        // AMC dates: a key the client did not send keeps the stored value; a
+        // key sent (even as null) replaces it, which is how a date is cleared.
+        java.time.LocalDate amcFrom = request.isAmcFromDateProvided()
+                ? request.getAmcFromDate() : opportunity.getAmcFromDate();
+        java.time.LocalDate amcTo = request.isAmcToDateProvided()
+                ? request.getAmcToDate() : opportunity.getAmcToDate();
+        LeadService.requireValidAmcPeriod(amcFrom, amcTo);
 
         List<OpportunityProduct> products = null;
 
@@ -397,7 +421,7 @@ public class OpportunityService {
             }
         }
 
-        return new DetailsEdit(company, person, phone, email, products, batteries);
+        return new DetailsEdit(company, person, phone, email, amcFrom, amcTo, products, batteries);
     }
 
     private static int quantityOf(Integer quantity) {
@@ -450,6 +474,8 @@ public class OpportunityService {
         opportunity.setContactPerson(edit.contactPerson());
         opportunity.setContactPhone(edit.contactPhone());
         opportunity.setContactEmail(edit.contactEmail());
+        opportunity.setAmcFromDate(edit.amcFromDate());
+        opportunity.setAmcToDate(edit.amcToDate());
 
         // Replaced in place (orphanRemoval deletes the old rows) so the
         // collection Hibernate tracks is never swapped out.
@@ -589,7 +615,7 @@ public class OpportunityService {
             String title, String value, String validity, String stage, String subStatus,
             String closingDate, String lostReason, String reviewDate, String ackFor, String postponedReason,
             String companyName, String contactPerson, String contactPhone, String contactEmail,
-            String products, String batteries, String assignedTo) {
+            String products, String batteries, String assignedTo, String amcFrom, String amcTo) {
 
         static Tracked of(Opportunity o) {
 
@@ -612,7 +638,9 @@ public class OpportunityService {
                     o.getContactEmail(),
                     trimToNull(describeProducts(o)),
                     trimToNull(describeBatteries(o)),
-                    o.getAssignedEmployee() == null ? null : o.getAssignedEmployee().getName()
+                    o.getAssignedEmployee() == null ? null : o.getAssignedEmployee().getName(),
+                    o.getAmcFromDate() == null ? null : o.getAmcFromDate().toString(),
+                    o.getAmcToDate() == null ? null : o.getAmcToDate().toString()
             );
         }
     }
@@ -646,6 +674,8 @@ public class OpportunityService {
                 before.contactPhone(), after.contactPhone());
         written += logChange(actor, opportunity, "Contact email", "contactEmail",
                 before.contactEmail(), after.contactEmail());
+        written += logChange(actor, opportunity, "AMC from date", "amcFromDate", before.amcFrom(), after.amcFrom());
+        written += logChange(actor, opportunity, "AMC to date", "amcToDate", before.amcTo(), after.amcTo());
         written += logChange(actor, opportunity, "Products", "products", before.products(), after.products());
         written += logChange(actor, opportunity, "Batteries", "batteries", before.batteries(), after.batteries());
         written += logChange(actor, opportunity, "Assigned to", "assignedEmployee", before.assignedTo(), after.assignedTo());

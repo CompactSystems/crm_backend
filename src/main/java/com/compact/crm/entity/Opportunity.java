@@ -112,6 +112,15 @@ public class Opportunity {
 
     private String contactEmail;
 
+    // AMC (Annual Maintenance Contract) validity period - calendar dates, both
+    // optional. Copied from the Lead on conversion (and backfilled for older
+    // Opportunities by migration V25), then edited on the Opportunity only:
+    // the Lead keeps the dates it was converted with. AMC reminders, the
+    // Opportunity / Customer views and exports read these.
+    private LocalDate amcFromDate;
+
+    private LocalDate amcToDate;
+
     // @BatchSize: serialized on every list row, same N+1 reasoning as
     // Lead.leadProducts / Lead.leadBatteries.
     @OneToMany(mappedBy = "opportunity", cascade = CascadeType.ALL, orphanRemoval = true)

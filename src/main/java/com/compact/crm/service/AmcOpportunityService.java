@@ -319,8 +319,8 @@ public class AmcOpportunityService {
                     o.getContactPerson(),
                     o.getContactPhone(),
                     o.getContactEmail(),
-                    lead == null ? null : lead.getAmcFromDate(),
-                    lead == null ? null : lead.getAmcToDate(),
+                    o.getAmcFromDate(),
+                    o.getAmcToDate(),
                     products,
                     o.getSalesStage() == null ? null : o.getSalesStage().getName());
         }).toList();

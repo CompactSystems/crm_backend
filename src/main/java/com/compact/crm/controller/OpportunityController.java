@@ -215,9 +215,9 @@ public class OpportunityController {
         c.put("products", TableExport.Column.text("Products", OpportunityService::describeProducts));
         c.put("batteries", TableExport.Column.text("Batteries", OpportunityService::describeBatteries));
         c.put("amcFromDate", TableExport.Column.date("AMC From Date",
-                o -> lead(o) != null ? lead(o).getAmcFromDate() : null));
+                Opportunity::getAmcFromDate));
         c.put("amcToDate", TableExport.Column.date("AMC To Date",
-                o -> lead(o) != null ? lead(o).getAmcToDate() : null));
+                Opportunity::getAmcToDate));
         c.put("value", TableExport.Column.decimal("Value", Opportunity::getProductValue));
         c.put("date", TableExport.Column.date("Expected Closing Date", Opportunity::getExpectedClosingDate));
         c.put("stage", TableExport.Column.text("Stage", o -> o.getSalesStage() != null ? o.getSalesStage().getName() : null));
